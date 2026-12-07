@@ -1,11 +1,11 @@
 [package]
 name = "geminios-sddm"
-version = "2.2.0-1"
+version = "2.2.1-1"
 license = "MIT"
 arch = "x86_64"
 description = "GeminiOS Material Design 3 Dark SDDM QML login screen"
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/geminios-sddm-2.2.0-1.tar.gz"
-sha256 = "3b9b5c1e36d6d488dbbb11a89189f91a6555bb019c1012f987668ab4ae98b4f3"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.1-1/geminios-sddm-2.2.1-1.tar.gz"
+sha256 = "2ffeefc794727736cb7fa050b37a34d0ad5a9fe44f0930e4c9bbe1a2dc6c6ff8"

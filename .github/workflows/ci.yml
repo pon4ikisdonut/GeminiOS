@@ -33,9 +33,10 @@ jobs:
       - name: Exercise the desktop applications offscreen
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 zsh
           python -m pip install PyQt6
           python tests/verify_ui.py
+          zsh -f tests/verify_zsh.zsh
 
       - name: Validate Shell & Hook Scripts
         run: |

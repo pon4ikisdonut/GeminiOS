@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GeminiOS 2.2.0 ("Aurora") — Master ISO & Package Builder
+# GeminiOS 2.2.1 ("Aurora") — Master ISO & Package Builder
 # Powered by Linux · With Love, With Gemini
 #
 # Usage:
@@ -232,6 +232,7 @@ EOF
     # 8. Custom SDDM Material Design 3 Dark Login Screen (pure QtQuick)
     mkdir -p "${ROOTFS}/usr/share/sddm/themes/geminios"
     cp -r "${ROOT_DIR}/src/themes/sddm/"* "${ROOTFS}/usr/share/sddm/themes/geminios/"
+    install -Dm644 "$ROOT_DIR/src/themes/plasma-m3/icons/gemini-spotlight.svg" "$ROOTFS/usr/share/sddm/themes/geminios/assets/aurora.svg"
     mkdir -p "${ROOTFS}/etc/sddm.conf.d" "${ROOTFS}/var/lib/sddm"
     echo -e "[Last]\nUser=gemini\nSession=plasma.desktop" > "${ROOTFS}/var/lib/sddm/state.conf"
     cat > "${ROOTFS}/etc/sddm.conf.d/10-geminios.conf" <<'EOF'

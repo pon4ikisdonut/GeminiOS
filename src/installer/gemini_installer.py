@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GeminiOS 2.2.0 NetInstall wizard."""
+"""GeminiOS 2.2.1 NetInstall wizard."""
 
 import json
 import os
@@ -72,7 +72,7 @@ class InstallWorker(QThread):
                     self.log_sig.emit(s)
             rc = proc.wait()
             if rc == 0:
-                self.done_sig.emit(True, "GeminiOS 2.2.0 has been installed successfully!")
+                self.done_sig.emit(True, "GeminiOS 2.2.1 has been installed successfully!")
             else:
                 self.done_sig.emit(False, f"Installer exited with code {rc}. Check log above.")
         except Exception as exc:
@@ -82,7 +82,7 @@ class InstallWorker(QThread):
 class GeminiInstaller(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GeminiOS 2.2.0   /   NetInstall")
+        self.setWindowTitle("GeminiOS 2.2.1   /   NetInstall")
         self.setObjectName("window")
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setStyleSheet(STYLE)
@@ -95,7 +95,7 @@ class GeminiInstaller(QWidget):
         outer.setContentsMargins(22, 14, 22, 20)
         top = QHBoxLayout()
         top.addWidget(label("✦   GeminiOS", "heading"))
-        top.addWidget(label("    2.2.0    /    NETINSTALL", "eyebrow"))
+        top.addWidget(label("    2.2.1    /    NETINSTALL", "eyebrow"))
         top.addStretch()
         self.locale_combo = Choice()
         self.locale_combo.addItems(LOCALES)

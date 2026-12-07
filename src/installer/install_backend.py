@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GeminiOS 2.2.0 Disk Installation Backend (`install_backend.py`)
+GeminiOS 2.2.1 Disk Installation Backend (`install_backend.py`)
 Runs as root (via pkexec from gemini_installer.py or standalone CLI) to install
 GeminiOS from the Live SquashFS onto a target block device (UEFI or BIOS).
 """
@@ -393,7 +393,7 @@ def main() -> int:
     finally:
         cleanup_mounts()
 
-    progress(100, "GeminiOS 2.2.0 installation complete!")
+    progress(100, "GeminiOS 2.2.1 installation complete!")
     return 0
 
 

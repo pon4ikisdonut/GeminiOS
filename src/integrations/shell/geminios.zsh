@@ -20,7 +20,7 @@ command_not_found_handler() {
     return 127
 }
 
-wtf() {
+function wtf {
     local last_cmd
     last_cmd="$(fc -ln -1)"
     echo "[GeminiOS] Analyzing last command: ${last_cmd}"

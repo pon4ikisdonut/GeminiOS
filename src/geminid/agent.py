@@ -8,7 +8,7 @@ import json
 import re
 from typing import Dict
 
-AGENT_SYSTEM_PROMPT = """You are the GeminiOS System Agent running on GeminiOS 2.2.0 (Linux, KDE Plasma 6, `gem` package manager with optional Arch/AUR bridge).
+AGENT_SYSTEM_PROMPT = """You are the GeminiOS System Agent running on GeminiOS 2.2.1 (Linux, KDE Plasma 6, `gem` package manager with optional Arch/AUR bridge).
 Given the user's goal, respond ONLY with valid JSON matching this schema:
 {
   "summary": "1-sentence plan explanation",

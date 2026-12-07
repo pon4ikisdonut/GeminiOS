@@ -117,6 +117,10 @@ def main():
             with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
                 chat.on_send()
             assert request.call_count == 1
+            chat.config["cloud_configured"] = False
+            with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No):
+                chat.on_send()
+            assert request.call_count == 1, "Cached service status must not bypass consent"
             chat.pin()
             assert chat.current()["pinned"]
             chat.on_new_chat()

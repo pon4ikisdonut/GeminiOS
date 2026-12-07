@@ -1,11 +1,11 @@
 [package]
 name = "geminid"
-version = "2.2.0-1"
+version = "2.2.1-1"
 license = "MIT"
 arch = "x86_64"
 description = "GeminiOS per-user AI assistant with Gemini API, automatic Gemma/Ollama fallback, and Agent Mode"
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/geminid-2.2.0-1.tar.gz"
-sha256 = "6a4c55a7dde550f944536b1bbb2acabdd55ef0bd2b5249b9252ba6f2be361ae5"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.1-1/geminid-2.2.1-1.tar.gz"
+sha256 = "c23e1dc23455cbcbb890e58e6c870f30145b6a0e012e9f5f80353972e37e6212"

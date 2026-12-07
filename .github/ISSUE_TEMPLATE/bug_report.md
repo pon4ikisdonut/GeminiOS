@@ -21,6 +21,6 @@ assignees: pon4ikisdonut
 Приложите логи из `/var/log/`, `journalctl`, вывод терминала или скриншот.
 
 **Среда / Environment**
-- Версия GeminiOS (например, 2.2.0):
+- Версия GeminiOS (например, 2.2.1):
 - Способ запуска (Live USB, QEMU, VirtualBox, реальное железо):
 - Процессор / ОЗУ / Видеокарта:

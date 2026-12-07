@@ -1,11 +1,11 @@
 [package]
 name = "geminios-plasma-m3"
-version = "2.2.0-1"
+version = "2.2.1-1"
 license = "MIT"
 arch = "x86_64"
 description = "KDE Plasma 6 Google Material Design 3 Dark theme, wallpaper, GTK3/4 sync, and status-bar widget"
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/geminios-plasma-m3-2.2.0-1.tar.gz"
-sha256 = "557e3643edbc9ae8d3e1551dc2bc312173c63ace9321652121b4145ff466e47a"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.1-1/geminios-plasma-m3-2.2.1-1.tar.gz"
+sha256 = "03c1577d9c3d3bb08260eb7c557a5bb5e5ff30c3195d6012ca4f40aed12a99ba"

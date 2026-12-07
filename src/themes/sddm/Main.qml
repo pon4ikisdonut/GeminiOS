@@ -59,7 +59,7 @@ Rectangle {
             font.family: "Roboto"
             font.pixelSize: 18
             font.weight: Font.Normal
-            text: Qt.formatDate(new Date(), "dddd, d MMMM yyyy")
+            text: new Date().toLocaleDateString(Qt.locale(), "dddd, d MMMM yyyy")
         }
 
         Timer {
@@ -68,7 +68,7 @@ Rectangle {
             repeat: true
             onTriggered: {
                 clockText.text = Qt.formatTime(new Date(), "HH:mm")
-                dateText.text = Qt.formatDate(new Date(), "dddd, d MMMM yyyy")
+                dateText.text = new Date().toLocaleDateString(Qt.locale(), "dddd, d MMMM yyyy")
             }
         }
     }

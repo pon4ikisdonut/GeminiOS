@@ -678,7 +678,6 @@ class GeminiSpotlightWindow(QWidget):
         if (
             mode != "search"
             and prefer != "local"
-            and self.config.get("cloud_configured")
             and s.get("local_context")
         ):
             if (

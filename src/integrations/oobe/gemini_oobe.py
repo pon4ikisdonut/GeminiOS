@@ -92,7 +92,7 @@ class GeminiOOBE(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Welcome to GeminiOS 2.2.0")
+        self.setWindowTitle("Welcome to GeminiOS 2.2.1")
         self.resize(790, 540)
         self.setObjectName("window")
         self.setStyleSheet(STYLE)
@@ -108,7 +108,7 @@ class GeminiOOBE(QWidget):
         # Page 0: Welcome
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Welcome to GeminiOS 2.2.0")
+        t0 = QLabel("✦ Welcome to GeminiOS 2.2.1")
         t0.setObjectName("Title")
         a0 = QLabel("Independent fan project. Not a Google product.")
         a0.setObjectName("Accent")
@@ -188,7 +188,7 @@ class GeminiOOBE(QWidget):
         # Page 3: Applying
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("Setting up GeminiOS 2.2.0...")
+        t3 = QLabel("Setting up GeminiOS 2.2.1...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Ready to apply settings.")
         self.status_lbl.setWordWrap(True)
