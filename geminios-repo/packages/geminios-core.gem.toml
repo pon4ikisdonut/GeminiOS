@@ -1,11 +1,11 @@
 [package]
 name = "geminios-core"
-version = "2.1.0-1"
+version = "2.2.0-1"
 license = "MIT"
 arch = "x86_64"
 description = "Gem package manager, GRUB theme and system defaults"
 depends = []
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.1.0-1/geminios-core-2.1.0-1.tar.gz"
-sha256 = "4cb3d7bdfa84512d43fb39ffc075566e96a6898994235a450057c5faefd1dd94"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/geminios-core-2.2.0-1.tar.gz"
+sha256 = "d5219b2c3c5e7ca623b1d57bd2f8480a1603d00525f9d46b852b206919bb3abc"

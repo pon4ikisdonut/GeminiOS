@@ -12,12 +12,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -33,126 +31,9 @@ sys.path.insert(0, "/usr/lib/geminid" if Path("/usr/lib/geminid/gemini_client.py
 from gemini_client import request as api_request
 MARKER_FILE = Path.home() / ".config/geminios-oobe-done"
 
-OOBE_QSS = """
-QWidget {
-    background-color: #111318;
-    color: #E2E2E9;
-    font-family: 'Roboto', 'Noto Sans', sans-serif;
-}
-QLabel#Title {
-    font-size: 26px;
-    font-weight: 600;
-    color: #E2E2E9;
-}
-QLabel#Accent {
-    font-size: 14px;
-    color: #A8C7FA;
-}
-QLabel#Body {
-    font-size: 14px;
-    color: #C4C6D0;
-}
-QLineEdit {
-    background-color: #1D2026;
-    border: 1px solid #44474E;
-    border-radius: 14px;
-    padding: 12px 14px;
-    font-size: 14px;
-}
-QPushButton {
-    background-color: #A8C7FA;
-    color: #062E6F;
-    border: none;
-    border-radius: 20px;
-    padding: 10px 24px;
-    font-size: 14px;
-    font-weight: 600;
-}
-QPushButton#Secondary {
-    background-color: #282A30;
-    color: #E2E2E9;
-}
-QProgressBar {
-    background-color: #1D2026;
-    border-radius: 6px;
-    height: 10px;
-    text-align: center;
-}
-QProgressBar::chunk {
-    background-color: #A8C7FA;
-    border-radius: 6px;
-}
-QFrame#PromoCard {
-    background-color: #191E28;
-    border: 1px solid #36445B;
-    border-radius: 14px;
-    padding: 10px 14px;
-}
-QLabel#PromoTitle {
-    font-size: 14px;
-    font-weight: 700;
-    color: #A8C7FA;
-}
-QLabel#PromoText {
-    font-size: 12px;
-    color: #C4C6D0;
-}
-QPushButton#PromoBtn {
-    background-color: #2F3B52;
-    color: #D3E3FD;
-    border: 1px solid #48597A;
-    border-radius: 14px;
-    padding: 6px 14px;
-    font-size: 12px;
-    font-weight: 600;
-}
-QPushButton#PromoBtn:hover {
-    background-color: #3C4B69;
-    border-color: #7CA1FF;
-}
-QPushButton#TelegramBtn {
-    background-color: #2AABEE;
-    color: #FFFFFF;
-    border: none;
-    border-radius: 18px;
-    padding: 8px 18px;
-    font-size: 13px;
-    font-weight: 600;
-}
-QPushButton#TelegramBtn:hover {
-    background-color: #229ED9;
-}
-"""
-
-
-def create_opg_raduga_banner(parent=None) -> QFrame:
-    card = QFrame(parent)
-    card.setObjectName("PromoCard")
-    layout = QHBoxLayout(card)
-    layout.setContentsMargins(12, 8, 12, 8)
-    layout.setSpacing(12)
-
-    icon_label = QLabel("🌈")
-    icon_label.setStyleSheet("font-size: 26px; background: transparent;")
-    layout.addWidget(icon_label)
-
-    text_layout = QVBoxLayout()
-    text_layout.setSpacing(2)
-    title = QLabel("Чат комьюнити: ОПГ «Радуга»")
-    title.setObjectName("PromoTitle")
-    subtitle = QLabel("Общение, разработка GeminiOS, релизы и идеи в Telegram (t.me/OPG_R4duga)")
-    subtitle.setObjectName("PromoText")
-    text_layout.addWidget(title)
-    text_layout.addWidget(subtitle)
-    layout.addLayout(text_layout, 1)
-
-    btn = QPushButton("Вступить в чат")
-    btn.setObjectName("PromoBtn")
-    btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://t.me/OPG_R4duga")))
-    layout.addWidget(btn)
-
-    return card
+sys.path.insert(0, "/usr/lib/geminios" if Path("/usr/lib/geminios/material.py").exists()
+                else str(Path(__file__).resolve().parent.parent / "system"))
+from material import STYLE, Orbit
 
 
 class SetupApplyWorker(QThread):
@@ -211,9 +92,10 @@ class GeminiOOBE(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Welcome to GeminiOS 2.1.0")
-        self.resize(660, 480)
-        self.setStyleSheet(OOBE_QSS)
+        self.setWindowTitle("Welcome to GeminiOS 2.2.0")
+        self.resize(790, 540)
+        self.setObjectName("window")
+        self.setStyleSheet(STYLE)
 
         self.hw = self._fetch_hw()
 
@@ -226,9 +108,9 @@ class GeminiOOBE(QWidget):
         # Page 0: Welcome
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Welcome to GeminiOS 2.1.0")
+        t0 = QLabel("✦ Welcome to GeminiOS 2.2.0")
         t0.setObjectName("Title")
-        a0 = QLabel("GeminiOS, powered by Linux — With Love, With Gemini")
+        a0 = QLabel("Independent fan project. Not a Google product.")
         a0.setObjectName("Accent")
         b0 = QLabel(
             "Let's configure your Gemini API key, check whether your hardware supports "
@@ -237,12 +119,14 @@ class GeminiOOBE(QWidget):
         b0.setObjectName("Body")
         b0.setWordWrap(True)
         l0.addStretch()
+        art = Orbit()
+        art.setFixedHeight(152)
+        l0.addWidget(art)
         l0.addWidget(t0)
         l0.addWidget(a0)
         l0.addSpacing(12)
         l0.addWidget(b0)
         l0.addSpacing(14)
-        l0.addWidget(create_opg_raduga_banner(p0))
         l0.addStretch()
         self.stack.addWidget(p0)
 
@@ -304,20 +188,19 @@ class GeminiOOBE(QWidget):
         # Page 3: Applying
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("Setting up GeminiOS 2.1.0...")
+        t3 = QLabel("Setting up GeminiOS 2.2.0...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Ready to apply settings.")
         self.status_lbl.setWordWrap(True)
         self.status_lbl.setObjectName("Body")
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
-        self.promo_banner = create_opg_raduga_banner(p3)
+        self.progress.setTextVisible(False)
         l3.addStretch()
         l3.addWidget(t3)
         l3.addWidget(self.status_lbl)
         l3.addWidget(self.progress)
         l3.addSpacing(16)
-        l3.addWidget(self.promo_banner)
         l3.addStretch()
         self.stack.addWidget(p3)
 
@@ -326,16 +209,11 @@ class GeminiOOBE(QWidget):
         self.back_btn = QPushButton("Back")
         self.back_btn.setObjectName("Secondary")
         self.back_btn.clicked.connect(self.go_back)
-        self.telegram_btn = QPushButton("Чат ОПГ «Радуга»")
-        self.telegram_btn.setObjectName("TelegramBtn")
-        self.telegram_btn.setVisible(False)
-        self.telegram_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.telegram_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://t.me/OPG_R4duga")))
         self.next_btn = QPushButton("Next")
+        self.next_btn.setObjectName("primary")
         self.next_btn.clicked.connect(self.go_next)
         nav.addWidget(self.back_btn)
         nav.addStretch()
-        nav.addWidget(self.telegram_btn)
         nav.addWidget(self.next_btn)
         root.addLayout(nav)
         self._refresh_nav()
@@ -380,8 +258,6 @@ class GeminiOOBE(QWidget):
         self.progress.setValue(1)
         if ok:
             self.status_lbl.setText("✦ Настройка GeminiOS успешно завершена!")
-        self.telegram_btn.setText("Сообщество (t.me/OPG_R4duga)")
-        self.telegram_btn.setVisible(True)
         self.next_btn.setText("Close")
         self.next_btn.setVisible(True)
         self.next_btn.clicked.disconnect()
@@ -389,7 +265,6 @@ class GeminiOOBE(QWidget):
 
 
 def main() -> int:
-    import os
     # Only suppress if invoked with --autostart and live/marker conditions are met
     if "--autostart" in sys.argv:
         if (

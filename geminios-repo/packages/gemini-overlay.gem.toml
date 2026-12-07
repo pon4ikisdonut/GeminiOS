@@ -1,11 +1,11 @@
 [package]
 name = "gemini-overlay"
-version = "2.1.0-1"
+version = "2.2.0-1"
 license = "MIT"
 arch = "x86_64"
 description = "Material Design 3 Dark floating Spotlight/AI Agent overlay (Super+G) and Dolphin actions"
 depends = ["geminid", "geminios-plasma-m3"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.1.0-1/gemini-overlay-2.1.0-1.tar.gz"
-sha256 = "b5d31689bf1b32fc13df3e4c90efc60b7aa79fc1cce634476484374cf7d55784"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/gemini-overlay-2.2.0-1.tar.gz"
+sha256 = "f25dbff8775a4a0324000ab80f8a7fe90565e17738f806aa6adc3c708e59855f"

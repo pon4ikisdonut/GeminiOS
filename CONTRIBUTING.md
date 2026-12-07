@@ -4,7 +4,6 @@
 
 Все изменения в основную ветку принимаются исключительно через **Pull Request (PR)** после ревью и одобрения мейнтейнером [@pon4ikisdonut](https://github.com/pon4ikisdonut).
 
-💬 **Официальный чат разработчиков и комьюнити в Telegram:** [ОПГ «Радуга»](https://t.me/OPG_R4duga)
 
 ---
 
@@ -55,9 +54,9 @@ GeminiOS/
 bash build.sh --docker
 ```
 Скрипт автоматически:
-- Соберет образ строителя `geminios-builder:2.1.0`
+- Соберет образ строителя `geminios-builder:2.2.0`
 - Соберёт сетевой установщик с графическим мастером и NetworkManager
-- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-2.1.0-NetInstall-x86_64.iso`
+- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-2.2.0-NetInstall-x86_64.iso`
 
 ### Запуск в эмуляторе QEMU
 После сборки ISO запустите тестовую виртуальную машину одной командой:
@@ -94,7 +93,7 @@ python tests/verify_geminios.py
 
 ## 5. Создание Pull Request (PR)
 
-1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 2.1.0 VERIFICATION CHECKS PASSED`.
+1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 2.2.0 VERIFICATION CHECKS PASSED`.
 2. Убедитесь, что в коммит **НЕ** попали временные файлы сборщика (`work/`, `out/`, `*.iso`).
 3. Запушьте ветку в свой форк:
    ```bash
@@ -106,7 +105,6 @@ python tests/verify_geminios.py
 7. Мейнтейнер (@pon4ikisdonut) проведет код-ревью и примет ваш PR!
 
 ---
-💬 Вопросы, предложения и помощь: чат **[ОПГ «Радуга»](https://t.me/OPG_R4duga)**
 
 ### Образы NetInstall
 

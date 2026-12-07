@@ -6,7 +6,7 @@
     "Id": "org.geminios.material3.desktop",
     "License": "MIT",
     "Name": "GeminiOS Material 3 Dark",
-    "Version": "2.1.0"
+    "Version": "2.2.0"
   },
   "KPackageStructure": "Plasma/LookAndFeel"
 }

@@ -2,12 +2,12 @@
   <defs>
     <linearGradient id="geminiGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#E3EEFF" />
-      <stop offset="25%" stop-color="#A8C7FA" />
+      <stop offset="25%" stop-color="#B2C5FF" />
       <stop offset="65%" stop-color="#7Cacf8" />
       <stop offset="100%" stop-color="#9C27B0" />
     </linearGradient>
     <radialGradient id="geminiAura" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#A8C7FA" stop-opacity="0.6" />
+      <stop offset="0%" stop-color="#B2C5FF" stop-opacity="0.6" />
       <stop offset="50%" stop-color="#7Cacf8" stop-opacity="0.2" />
       <stop offset="100%" stop-color="#7Cacf8" stop-opacity="0" />
     </radialGradient>
@@ -40,7 +40,7 @@
     <path fill="#FFFFFF" opacity="0.95" d="M 0,-22 Q 0,0 22,0 Q 0,0 0,22 Q 0,0 -22,0 Q 0,0 0,-22 Z" />
     <!-- Secondary miniature spark -->
     <g transform="translate(48, -48)">
-      <path fill="#A8C7FA" opacity="0.85" d="M 0,-14 Q 0,0 14,0 Q 0,0 0,14 Q 0,0 -14,0 Q 0,0 0,-14 Z" />
+      <path fill="#B2C5FF" opacity="0.85" d="M 0,-14 Q 0,0 14,0 Q 0,0 0,14 Q 0,0 -14,0 Q 0,0 0,-14 Z" />
     </g>
   </g>
 </svg>

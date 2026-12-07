@@ -7,7 +7,7 @@ import org.kde.plasma.components as PlasmaComponents
 PlasmoidItem {
     id: root
     property string aiMode: "Gemini Cloud"
-    property color dotColor: "#A8C7FA"
+    property color dotColor: "#B2C5FF"
     property string cloudModel: "gemini-3.5-flash-lite"
 
     Plasma5Support.DataSource {
@@ -22,7 +22,7 @@ PlasmoidItem {
                 const cloud = result.cloud_configured
                 const local = result.fallback_enabled
                 root.aiMode = cloud ? "Gemini Cloud" : local ? "Gemma Local" : "Setup AI"
-                root.dotColor = cloud ? "#A8C7FA" : local ? "#81C995" : "#FBBC05"
+                root.dotColor = cloud ? "#B2C5FF" : local ? "#93DAC9" : "#FBBC05"
                 root.cloudModel = cloud ? result.cloud_model : local ? result.fallback_model : "Super+G"
             } catch (e) {
                 root.aiMode = "AI Offline"
@@ -50,7 +50,7 @@ PlasmoidItem {
             width: contentRow.implicitWidth + 24
             height: 32
             radius: 16
-            color: mouseArea.containsMouse ? "#2C313C" : "#1E222A"
+            color: mouseArea.containsMouse ? "#2C313C" : "#232634"
             border.color: mouseArea.containsMouse ? root.dotColor : "#3D434F"
             border.width: 1
 
@@ -75,7 +75,7 @@ PlasmoidItem {
                 Text {
                     id: modeText
                     text: root.aiMode
-                    color: "#E2E2E9"
+                    color: "#E5E6F3"
                     font.family: "Roboto"
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -98,7 +98,7 @@ PlasmoidItem {
     fullRepresentation: Rectangle {
         Layout.preferredWidth: 320
         Layout.preferredHeight: 180
-        color: "#181A20"
+        color: "#1A1C26"
         radius: 20
         border.color: "#353945"
         border.width: 1
@@ -133,7 +133,7 @@ PlasmoidItem {
                         font.family: "Roboto"
                         font.bold: true
                         font.pixelSize: 14
-                        color: "#E2E2E9"
+                        color: "#E5E6F3"
                     }
                     Text {
                         text: root.aiMode + " (" + root.cloudModel + ")"
@@ -170,7 +170,7 @@ PlasmoidItem {
                         text: "Check Status"
                         font.family: "Roboto"
                         font.pixelSize: 12
-                        color: "#E2E2E9"
+                        color: "#E5E6F3"
                     }
 
                     MouseArea {

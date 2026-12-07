@@ -1,11 +1,11 @@
 [package]
 name = "gemini-oobe"
-version = "2.1.0-1"
+version = "2.2.0-1"
 license = "MIT"
 arch = "x86_64"
 description = "GeminiOS Center and optional first-boot AI setup"
 depends = ["geminid"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.1.0-1/gemini-oobe-2.1.0-1.tar.gz"
-sha256 = "a02f9d4490c97f3f1b1ffb13f699ba9912df9806b9c21fe5c6552a6cc5df1e15"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.0-1/gemini-oobe-2.2.0-1.tar.gz"
+sha256 = "9d44ccbcedb896710b7e90f64158a74e519bcdcd7d348075b0103fc1a415c529"

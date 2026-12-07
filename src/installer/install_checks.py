@@ -23,7 +23,15 @@ def disks():
     return devices
 
 
+def swap_size(value):
+    size = int(value)
+    if not 0 <= size <= 2**31 - 1:
+        raise ValueError("Invalid swap size")
+    return size
+
+
 def rejection(dev, swap):
+    swap_size(swap)
     if dev["type"] != "disk" or not re.fullmatch(r"/dev/(?:[svh]d[a-z]+|nvme\d+n\d+|mmcblk\d+|xvd[a-z]+)", dev["path"]):
         return "Unsupported device"
     if not dev.get("diskseq") or dev["ro"]:
@@ -43,8 +51,8 @@ def validate_user(user, host, password, timezone, key):
         raise ValueError("Use a lowercase login, starting with a letter or underscore.")
     if not re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", host):
         raise ValueError("Invalid hostname. Use letters, numbers and internal hyphens.")
-    if not isinstance(password, str) or len(password) < 8 or any(c in password for c in "\r\n\0"):
-        raise ValueError("Use a password of at least 8 characters without line breaks.")
+    if not isinstance(password, str) or len(password) < 6 or any(c in password for c in "\r\n\0"):
+        raise ValueError("Use a password of at least 6 characters without line breaks.")
     if not isinstance(key, str) or not re.fullmatch(r"[\w.-]{0,512}", key, re.ASCII):
         raise ValueError("Invalid API key format")
     if not re.fullmatch(r"[A-Za-z0-9_+/-]+", timezone):

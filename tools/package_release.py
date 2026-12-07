@@ -14,7 +14,7 @@ REPO = Path(__file__).resolve().parents[1] / "geminios-repo"
 # Only managed files are updated. Never redistribute Live credentials, the package
 # database, first-boot state, local user settings, or machine-specific boot files.
 PAYLOADS = {
-    "geminios-core": ["usr/lib/gem", "usr/bin/gemini-update", "usr/share/geminios/release",
+    "geminios-core": ["usr/lib/gem", "usr/lib/geminios/material.py", "usr/bin/gemini-update", "usr/share/geminios/release",
                       "usr/share/geminios/desktop-packages.list", "usr/share/bash-completion/completions/gem",
                       "etc/sysctl.d", "etc/systemd/system.conf.d", "etc/systemd/user.conf.d",
                       "boot/grub/themes/geminios"],

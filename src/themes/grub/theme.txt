@@ -1,5 +1,5 @@
-# GeminiOS 2.1.0 Dark Material 3 GRUB2 Theme
-desktop-color: "#0B0D11"
+# GeminiOS 2.2.0 Dark Material 3 GRUB2 Theme
+desktop-color: "#101118"
 desktop-image: "background.png"
 title-text: ""
 terminal-font: "Noto Sans Regular 14"
@@ -10,7 +10,7 @@ terminal-font: "Noto Sans Regular 14"
     top = 34%
     height = 42%
     item_color = "#C4C6D0"
-    selected_item_color = "#A8C7FA"
+    selected_item_color = "#B2C5FF"
     item_height = 40
     item_padding = 12
     item_spacing = 8
@@ -22,8 +22,8 @@ terminal-font: "Noto Sans Regular 14"
     top = 80%
     width = 50%
     height = 8
-    fg_color = "#A8C7FA"
-    bg_color = "#1D2026"
-    border_color = "#1D2026"
+    fg_color = "#B2C5FF"
+    bg_color = "#292D3E"
+    border_color = "#292D3E"
     show_text = false
 }

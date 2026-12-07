@@ -6,12 +6,12 @@
     </linearGradient>
     <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#4285F4" />
-      <stop offset="50%" stop-color="#A8C7FA" />
+      <stop offset="50%" stop-color="#B2C5FF" />
       <stop offset="100%" stop-color="#9C27B0" />
     </linearGradient>
     <linearGradient id="starGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="25%" stop-color="#A8C7FA" />
+      <stop offset="25%" stop-color="#B2C5FF" />
       <stop offset="65%" stop-color="#4285F4" />
       <stop offset="100%" stop-color="#7B1FA2" />
     </linearGradient>
@@ -49,7 +49,7 @@
 
   <!-- Accent satellite spark -->
   <g transform="translate(365, 145)">
-    <path fill="#A8C7FA" opacity="0.85"
+    <path fill="#B2C5FF" opacity="0.85"
           d="M 0,-24 Q 0,0 24,0 Q 0,0 0,24 Q 0,0 -24,0 Q 0,0 0,-24 Z" />
     <path fill="#FFFFFF" opacity="0.9"
           d="M 0,-8 Q 0,0 8,0 Q 0,0 0,8 Q 0,0 -8,0 Q 0,0 0,-8 Z" />

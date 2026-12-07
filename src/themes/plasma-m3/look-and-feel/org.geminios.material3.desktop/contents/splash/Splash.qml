@@ -2,7 +2,7 @@ import QtQuick 2.15
 
 Rectangle {
     id: root
-    color: "#0B0D11"
+    color: "#101118"
 
     property int stage
 
@@ -19,18 +19,18 @@ Rectangle {
 
     Rectangle {
         id: track
-        width: 240
-        height: 6
-        radius: 3
-        color: "#1D2026"
+        width: 216
+        height: 8
+        radius: 4
+        color: "#292D3E"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: logo.bottom
         anchors.topMargin: 36
 
         Rectangle {
             height: parent.height
-            radius: 3
-            color: "#A8C7FA"
+            radius: 4
+            color: "#B2C5FF"
             width: Math.min(parent.width, (parent.width / 6) * Math.max(1, root.stage))
             Behavior on width { NumberAnimation { duration: 350; easing.type: Easing.InOutCubic } }
         }
@@ -45,15 +45,15 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "GeminiOS, powered by Linux"
-            color: "#E2E2E9"
+            color: "#E5E6F3"
             font.family: "Roboto"
             font.pixelSize: 18
             font.weight: Font.DemiBold
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "With Love, With Gemini"
-            color: "#A8C7FA"
+            text: "Aurora   /   2.2.0"
+            color: "#B2C5FF"
             font.family: "Roboto"
             font.pixelSize: 14
         }

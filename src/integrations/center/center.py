@@ -8,7 +8,7 @@ import sys
 
 from PyQt6.QtCore import Qt, QProcess, QTimer, QRectF
 from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
 sys.path.insert(0, "/usr/lib/geminios" if Path("/usr/lib/geminios/preferences.py").exists()
@@ -17,25 +17,7 @@ from preferences import Google, Privacy, Software
 
 MARKER = Path.home() / ".config/geminios/center-autostart"
 LIVE = Path("/run/geminios/medium").is_mount()
-STYLE = """
-QWidget {background:#101319; color:#ecf0fa; font: 14px 'Noto Sans';}
-QFrame#card {background:#1c2029; border-radius:18px;}
-QLabel, QCheckBox {background:transparent;}
-QLabel#title {font: bold 33px 'Noto Sans';}
-QLabel#heading {font:bold 17px 'Noto Sans';}
-QLabel#caption, QCheckBox {color:#b4bfce; font-size:13px;}
-QLabel#eyebrow {font:bold 12px 'Noto Sans'; color:#a7dcf1; letter-spacing:2px;}
-QPushButton {background:#282e3a; padding:11px 16px; border:none; border-radius:14px; text-align:left;}
-QPushButton:hover {background:#374259;}
-QPushButton:focus {border:1px solid #97ceff;}
-QPushButton#primary {background:#b2d9ff; color:#102845; font-weight:bold; border-radius:19px;}
-QPushButton#primary:hover {background:#daf0ff;}
-QPushButton:disabled {color:#89939e;}
-QComboBox {background:#282e3a; padding:8px 12px; border:0; border-radius:12px;}
-QProgressBar {background:#333b49; border:0; border-radius:4px; max-height:8px;}
-QProgressBar::chunk {background:#8ddac9; border-radius:4px;}
-"""
-
+from material import Choice, STYLE
 
 def label(text, style="caption"):
     widget = QLabel(text)
@@ -79,7 +61,8 @@ class Center(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Центр GeminiOS")
-        self.resize(860, 635)
+        self.setObjectName("window")
+        self.resize(940, 700)
         self.setStyleSheet(STYLE)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 20)
@@ -89,7 +72,7 @@ class Center(QWidget):
         header.setContentsMargins(25, 21, 25, 22)
         header.addWidget(label("AURORA   /   " + ("LIVE" if LIVE else "PLASMA"), "eyebrow"))
         import platform
-        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.1.0"
+        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.2.0"
         header.addWidget(label("GeminiOS " + version + "  Aurora", "title"))
         self.details = label("Получаем сведения о системе…")
         header.addWidget(self.details)
@@ -141,7 +124,13 @@ class Center(QWidget):
         self.start.toggled.connect(self.save_preference)
         footer.addWidget(self.start)
         footer.addStretch()
-        self.wallpaper = QComboBox()
+        about = QPushButton("О системе")
+        about.setObjectName("quiet")
+        about.clicked.connect(lambda: QMessageBox.information(self, "О системе",
+            f"GeminiOS {version} · Aurora\n\nGeminiOS — независимая фанатская разработка. "
+            "Это не продукт Google. Проект не связан с Google и не поддерживается компанией."))
+        footer.addWidget(about)
+        self.wallpaper = Choice()
         self.wallpaper.addItem("Выбрать обои…", None)
         for title, theme in [("Сумерки", "GeminiM3Dark"), ("Chrome Canvas", "GeminiChromeOS"),
                              ("OLED", "GeminiOLEDMinimal")]:

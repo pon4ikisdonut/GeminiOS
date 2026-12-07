@@ -3,9 +3,9 @@
     <rect x="2" y="2" width="44" height="44" rx="14" ry="14" fill="#242834" stroke="#363C4C" stroke-width="1" />
   </g>
   <g id="hover">
-    <rect x="2" y="2" width="44" height="44" rx="14" ry="14" fill="#2E3444" stroke="#A8C7FA" stroke-width="1" />
+    <rect x="2" y="2" width="44" height="44" rx="14" ry="14" fill="#2E3444" stroke="#B2C5FF" stroke-width="1" />
   </g>
   <g id="pressed">
-    <rect x="2" y="2" width="44" height="44" rx="14" ry="14" fill="#A8C7FA" />
+    <rect x="2" y="2" width="44" height="44" rx="14" ry="14" fill="#B2C5FF" />
   </g>
 </svg>

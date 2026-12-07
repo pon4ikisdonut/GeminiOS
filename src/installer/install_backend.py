@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GeminiOS 2.1.0 Disk Installation Backend (`install_backend.py`)
+GeminiOS 2.2.0 Disk Installation Backend (`install_backend.py`)
 Runs as root (via pkexec from gemini_installer.py or standalone CLI) to install
 GeminiOS from the Live SquashFS onto a target block device (UEFI or BIOS).
 """
@@ -8,7 +8,7 @@ GeminiOS from the Live SquashFS onto a target block device (UEFI or BIOS).
 import argparse
 import fcntl
 import hashlib
-from install_checks import IMAGE, LOCALES, preflight
+from install_checks import IMAGE, LOCALES, preflight, swap_size
 import json
 import os
 import shutil
@@ -189,8 +189,8 @@ def configure_system(args, disk: str, uefi: bool):
     )
     (TARGET / "etc/vconsole.conf").write_text(f"KEYMAP={args.keymap}\n", encoding="utf-8")
 
-    layouts = "us,ua" if args.keymap == "ua" else "us,ru"
-    # Dual US + Russian keyboard layout for X11 & Wayland (Alt+Shift toggle)
+    layouts = "us" if args.keymap == "us" else "us," + args.keymap
+    # Keep US available for login when adding a non-Latin layout.
     xorg_kb_dir = TARGET / "etc/X11/xorg.conf.d"
     xorg_kb_dir.mkdir(parents=True, exist_ok=True)
     (xorg_kb_dir / "00-keyboard.conf").write_text(
@@ -205,6 +205,9 @@ def configure_system(args, disk: str, uefi: bool):
     )
     skel_cfg = TARGET / "etc/skel/.config"
     skel_cfg.mkdir(parents=True, exist_ok=True)
+    language = args.locale.split("_")[0]
+    (skel_cfg / "plasma-localerc").write_text(
+        f"[Formats]\nLANG={args.locale}\n\n[Translations]\nLANGUAGE={language}\n")
     (skel_cfg / "kxkbrc").write_text(
         "[Layout]\n"
         "DisplayNames=,\n"
@@ -215,7 +218,7 @@ def configure_system(args, disk: str, uefi: bool):
         "ResetOldOptions=true\n"
         "SwitchMode=Global\n"
         "Use=true\n"
-        "VariantList=,\n",
+        f"VariantList={',' if args.keymap != 'us' else ''}\n",
         encoding="utf-8",
     )
 
@@ -226,7 +229,7 @@ def configure_system(args, disk: str, uefi: bool):
 
     for rel in ("home/gemini/Desktop/geminios-installer.desktop", "etc/skel/Desktop/geminios-installer.desktop",
                 "usr/share/applications/geminios-installer.desktop", "usr/bin/gemini-installer",
-                "usr/lib/geminios/install_backend.py", "usr/lib/geminios/install_checks.py",
+                "usr/lib/geminios/install_backend.py", "usr/lib/geminios/install_checks.py", "usr/lib/geminios/languages.py",
                 "etc/sddm.conf.d/20-autologin.conf", "etc/machine-id", "var/lib/dbus/machine-id"):
         (TARGET / rel).unlink(missing_ok=True)
     (TARGET / "etc/machine-id").touch()
@@ -345,7 +348,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="GeminiOS Disk Installation Backend")
     parser.add_argument("--disk", required=True, help="Target block device, e.g. /dev/vda or /dev/nvme0n1")
     parser.add_argument("--fs", choices=["ext4", "btrfs"], default="ext4")
-    parser.add_argument("--swap-gb", type=int, choices=(0, 4, 8), default=4)
+    parser.add_argument("--swap-gb", type=swap_size, default=4)
     parser.add_argument("--username", required=True)
     parser.add_argument("--disk-seq", required=True)
     parser.add_argument("--locale", choices=LOCALES.values(), default="en_US.UTF-8")
@@ -390,7 +393,7 @@ def main() -> int:
     finally:
         cleanup_mounts()
 
-    progress(100, "GeminiOS 2.1.0 installation complete!")
+    progress(100, "GeminiOS 2.2.0 installation complete!")
     return 0
 
 

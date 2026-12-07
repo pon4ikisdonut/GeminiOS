@@ -4,9 +4,10 @@ from pathlib import Path
 import subprocess
 import sys
 from PyQt6.QtCore import QLocale, QProcess, Qt
-from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QGridLayout, QHBoxLayout, QLabel,
-                             QPushButton, QVBoxLayout, QMessageBox)
+from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel,
+                             QPushButton, QVBoxLayout)
 import privacy
+from material import Choice
 
 TITLES = {
     "profile": "Учесть мой профиль",
@@ -78,7 +79,7 @@ class Privacy(Panel):
         self.checks["installation"].setEnabled(privacy.INSTALL.exists())
         if not privacy.INSTALL.exists():
             self.checks["installation"].setChecked(False)
-        self.country = QComboBox()
+        self.country = Choice()
         self.country.addItem("Выберите страну…", "")
         codes = {}
         for loc in QLocale.matchingLocales(QLocale.Language.AnyLanguage, QLocale.Script.AnyScript, QLocale.Country.AnyCountry):

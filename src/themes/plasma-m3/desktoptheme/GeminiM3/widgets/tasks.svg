@@ -2,8 +2,8 @@
   <defs>
     <style type="text/css">
       .task-hover { fill: #FFFFFF; fill-opacity: 0.08; rx: 14px; ry: 14px; }
-      .task-active-bg { fill: #A8C7FA; fill-opacity: 0.16; rx: 14px; ry: 14px; }
-      .task-active-pill { fill: #A8C7FA; rx: 2px; ry: 2px; }
+      .task-active-bg { fill: #B2C5FF; fill-opacity: 0.16; rx: 14px; ry: 14px; }
+      .task-active-pill { fill: #B2C5FF; rx: 2px; ry: 2px; }
     </style>
   </defs>
 

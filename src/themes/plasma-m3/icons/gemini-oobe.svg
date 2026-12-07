@@ -5,7 +5,7 @@
       <stop offset="100%" stop-color="#111216" />
     </linearGradient>
     <linearGradient id="blueKnob" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#A8C7FA" />
+      <stop offset="0%" stop-color="#B2C5FF" />
       <stop offset="100%" stop-color="#4285F4" />
     </linearGradient>
     <linearGradient id="amberKnob" x1="0%" y1="0%" x2="100%" y2="100%">

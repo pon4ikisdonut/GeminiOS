@@ -1,15 +1,15 @@
 /* GeminiOS Material Design 3 Dark (ChromeOS Style) GTK3/GTK4 Tokens & Rules */
-@define-color window_bg_color #0E1015;
-@define-color window_fg_color #E2E2E9;
-@define-color view_bg_color #14171E;
-@define-color view_fg_color #E2E2E9;
-@define-color headerbar_bg_color #181B22;
-@define-color headerbar_fg_color #E2E2E9;
-@define-color card_bg_color #1D212A;
-@define-color card_fg_color #E2E2E9;
-@define-color accent_bg_color #A8C7FA;
-@define-color accent_fg_color #062E6F;
-@define-color accent_color #A8C7FA;
+@define-color window_bg_color #101118;
+@define-color window_fg_color #E5E6F3;
+@define-color view_bg_color #171923;
+@define-color view_fg_color #E5E6F3;
+@define-color headerbar_bg_color #1A1C26;
+@define-color headerbar_fg_color #E5E6F3;
+@define-color card_bg_color #232634;
+@define-color card_fg_color #E5E6F3;
+@define-color accent_bg_color #B2C5FF;
+@define-color accent_fg_color #102751;
+@define-color accent_color #B2C5FF;
 @define-color destructive_bg_color #FFB4AB;
 @define-color destructive_fg_color #690005;
 
@@ -27,9 +27,9 @@ headerbar {
 
 /* ChromeOS Material 3 Pill Buttons */
 button {
-    border-radius: 18px;
-    background-color: #242832;
-    color: #E2E2E9;
+    border-radius: 22px;
+    background-color: #31364B;
+    color: #E5E6F3;
     border: 1px solid #363B48;
     padding: 7px 18px;
     font-weight: 500;
@@ -37,12 +37,12 @@ button {
 
 button:hover {
     background-color: #2F3442;
-    border-color: #A8C7FA;
+    border-color: #B2C5FF;
 }
 
 button.suggested-action, button.primary {
-    background-color: #A8C7FA;
-    color: #062E6F;
+    background-color: #B2C5FF;
+    color: #102751;
     border: none;
     font-weight: 600;
 }
@@ -55,19 +55,19 @@ button.suggested-action:hover, button.primary:hover {
 entry {
     border-radius: 14px;
     background-color: #161920;
-    color: #E2E2E9;
+    color: #E5E6F3;
     border: 1px solid #363B48;
     padding: 8px 14px;
 }
 
 entry:focus {
-    border: 2px solid #A8C7FA;
+    border: 2px solid #B2C5FF;
     background-color: #1A1E26;
 }
 
 /* ChromeOS Cards & Dialogs */
 .card, dialog, popover, menu {
-    border-radius: 18px;
+    border-radius: 22px;
     background-color: @card_bg_color;
     color: @card_fg_color;
     border: 1px solid #363B48;
@@ -80,12 +80,12 @@ switch {
 }
 
 switch:checked {
-    background-color: #A8C7FA;
+    background-color: #B2C5FF;
 }
 
 switch slider {
     border-radius: 14px;
-    background-color: #E2E2E9;
+    background-color: #E5E6F3;
 }
 
 /* Minimalist ChromeOS Scrollbars */
@@ -101,5 +101,5 @@ scrollbar slider {
 }
 
 scrollbar slider:hover {
-    background-color: #A8C7FA;
+    background-color: #B2C5FF;
 }

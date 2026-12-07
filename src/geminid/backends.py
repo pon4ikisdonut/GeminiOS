@@ -6,6 +6,7 @@ Supports official Google Gemini REST API (primary) and local Gemma via Ollama
 """
 
 import json
+import re
 import os
 import urllib.error
 import urllib.request
@@ -13,13 +14,19 @@ from typing import Dict, List, Optional, Tuple
 
 
 SYSTEM_PROMPT_DEFAULT = (
-    "You are Gemini, natively integrated into GeminiOS 2.1.0 (an Arch-based Linux distribution "
+    "You are Gemini, natively integrated into GeminiOS 2.2.0 (an Arch-based Linux distribution "
     "with KDE Plasma 6 Material Design 3, the `gem` package manager, and an optional Arch/AUR bridge). "
     "Give concise, technically accurate, directly actionable answers. "
     "When answering in terminal consoles, do not use markdown asterisk formatting (**bold**, *italic*), "
     "raw asterisks for bullet points (* item), or markdown hashtags (#, ##). "
     "Use clean plain text, standard dashes (-) or unicode bullets (•) for lists, and natural spacing."
 )
+
+
+def valid_model(provider, model):
+    pattern = {"cloud": r"gemini-[A-Za-z0-9._-]+", "local": r"[A-Za-z0-9][A-Za-z0-9_.-]*(?::[A-Za-z0-9_.-]+)?"}
+    return (provider in pattern and isinstance(model, str) and len(model) <= 128
+            and bool(re.fullmatch(pattern[provider], model)) and ".." not in model)
 
 
 class HybridBackend:
@@ -35,19 +42,46 @@ class HybridBackend:
     def get_api_key(self) -> str:
         return os.environ.get("GEMINI_API_KEY") or self._gemini_cfg().get("api_key", "").strip()
 
+    def list_models(self):
+        """Explicit refresh only. Never transmit a prompt or history here."""
+        found = {"cloud": [], "local": [], "failed": []}
+        cfg, fb = self._gemini_cfg(), self._fallback_cfg()
+        if self.get_api_key():
+            try:
+                base = cfg.get("api_base", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
+                req = urllib.request.Request(base + "/models?pageSize=1000",
+                                             headers={"x-goog-api-key": self.get_api_key()})
+                with urllib.request.urlopen(req, timeout=8) as stream:
+                    items = json.load(stream)["models"]
+                found["cloud"] = sorted({m["name"].removeprefix("models/") for m in items
+                                         if "generateContent" in m.get("supportedGenerationMethods", [])
+                                         and m["name"].startswith("models/gemini-")})
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                found["failed"].append("cloud")
+        if fb.get("enabled") and fb.get("user_consented"):
+            try:
+                base = fb.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
+                with urllib.request.urlopen(base + "/api/tags", timeout=4) as stream:
+                    found["local"] = sorted({m["name"] for m in json.load(stream)["models"]
+                                             if valid_model("local", m["name"])})
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                found["failed"].append("local")
+        return found
+
     def call_gemini_api(
         self,
         prompt: str,
         system_prompt: str = SYSTEM_PROMPT_DEFAULT,
         use_pro: bool = False,
         messages: Optional[List[Dict]] = None,
+        model: Optional[str] = None,
     ) -> Tuple[bool, str]:
         api_key = self.get_api_key()
         if not api_key:
             return False, "Gemini API key is not configured."
 
         gcfg = self._gemini_cfg()
-        model = gcfg.get("pro_model" if use_pro else "model", "gemini-3.5-flash-lite")
+        model = model or gcfg.get("pro_model" if use_pro else "model", "gemini-3.5-flash-lite")
         base = gcfg.get("api_base", "https://generativelanguage.googleapis.com/v1beta").rstrip("/")
         timeout = int(gcfg.get("timeout_seconds", 30))
 
@@ -112,13 +146,14 @@ class HybridBackend:
         prompt: str,
         system_prompt: str = SYSTEM_PROMPT_DEFAULT,
         messages: Optional[List[Dict]] = None,
+        model: Optional[str] = None,
     ) -> Tuple[bool, str]:
         fcfg = self._fallback_cfg()
         if not (fcfg.get("enabled") and fcfg.get("user_consented")):
             return False, "Local Gemma fallback is disabled."
 
         ollama_url = fcfg.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
-        model = fcfg.get("model", "gemma3:4b")
+        model = model or fcfg.get("model", "gemma3:4b")
         if model == "auto":
             model = "gemma3:4b"
 
@@ -187,15 +222,18 @@ class HybridBackend:
         prefer: str = "auto",
         use_pro: bool = False,
         messages: Optional[List[Dict]] = None,
+        model: Optional[str] = None,
     ) -> Dict:
         """
         prefer: 'auto' (Gemini Cloud -> Gemma Local fallback), 'cloud', or 'local'.
         """
+        if model is not None and not valid_model(prefer, model):
+            raise ValueError("Invalid provider or model")
         if prefer == "local":
-            ok, out = self.call_ollama_gemma(prompt, system_prompt, messages=messages)
+            ok, out = self.call_ollama_gemma(prompt, system_prompt, messages=messages, model=model)
             return {"ok": ok, "backend": "gemma-local", "response": out}
 
-        ok, out = self.call_gemini_api(prompt, system_prompt, use_pro=use_pro, messages=messages)
+        ok, out = self.call_gemini_api(prompt, system_prompt, use_pro=use_pro, messages=messages, model=model)
         if ok or prefer == "cloud":
             return {"ok": ok, "backend": "gemini-cloud", "response": out}
 

@@ -1,105 +1,41 @@
 #!/usr/bin/env python3
-"""
-GeminiOS 2.1.0 Graphical OS Installer (`gemini_installer.py`)
-Material Design 3 Dark PyQt6 wizard for installing GeminiOS to disk.
-"""
+"""GeminiOS 2.2.0 NetInstall wizard."""
 
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from zoneinfo import available_timezones
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
-    QFormLayout,
+    QFrame,
+    QGridLayout,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QMessageBox,
+    QPlainTextEdit,
     QProgressBar,
-    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
     QStackedWidget,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
 BACKEND_PATH = "/usr/lib/geminios/install_backend.py"
-
-INSTALLER_QSS = """
-QWidget {
-    background-color: #111318;
-    color: #E2E2E9;
-    font-family: 'Roboto', 'Noto Sans', sans-serif;
-}
-QLabel#Title {
-    font-size: 24px;
-    font-weight: 600;
-    color: #E2E2E9;
-}
-QLabel#Accent {
-    font-size: 13px;
-    color: #A8C7FA;
-}
-QLabel#Warn {
-    font-size: 13px;
-    color: #FFB4AB;
-    font-weight: 600;
-}
-QLineEdit, QComboBox {
-    background-color: #1D2026;
-    color: #E2E2E9;
-    border: 1px solid #44474E;
-    border-radius: 12px;
-    padding: 9px 12px;
-    font-size: 14px;
-}
-QTextEdit {
-    background-color: #191C22;
-    color: #C4C6D0;
-    border: 1px solid #2F333C;
-    border-radius: 14px;
-    padding: 10px;
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 12px;
-}
-QPushButton {
-    background-color: #A8C7FA;
-    color: #062E6F;
-    border: none;
-    border-radius: 18px;
-    padding: 10px 22px;
-    font-size: 14px;
-    font-weight: 600;
-}
-QPushButton#Secondary {
-    background-color: #282A30;
-    color: #E2E2E9;
-}
-QPushButton#Danger {
-    background-color: #FFB4AB;
-    color: #690005;
-}
-QProgressBar {
-    background-color: #1D2026;
-    border-radius: 6px;
-    height: 12px;
-    text-align: center;
-}
-QProgressBar::chunk {
-    background-color: #A8C7FA;
-    border-radius: 6px;
-}
-"""
-
-
 sys.path.insert(0, str(Path(BACKEND_PATH).parent))
+if not Path(BACKEND_PATH).exists():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integrations/system"))
 from install_checks import GIB, LOCALES, disks, rejection, validate_user
+from languages import STRINGS
+from material import Choice, STYLE, Orbit, button, label, role
 
 
 class InstallWorker(QThread):
@@ -136,7 +72,7 @@ class InstallWorker(QThread):
                     self.log_sig.emit(s)
             rc = proc.wait()
             if rc == 0:
-                self.done_sig.emit(True, "GeminiOS 2.1.0 has been installed successfully!")
+                self.done_sig.emit(True, "GeminiOS 2.2.0 has been installed successfully!")
             else:
                 self.done_sig.emit(False, f"Installer exited with code {rc}. Check log above.")
         except Exception as exc:
@@ -146,274 +82,398 @@ class InstallWorker(QThread):
 class GeminiInstaller(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Install GeminiOS 2.1.0")
-        self.resize(720, 560)
-        self.setStyleSheet(INSTALLER_QSS)
-        root = QVBoxLayout(self)
-        root.setContentsMargins(32, 26, 32, 24)
+        self.setWindowTitle("GeminiOS 2.2.0   /   NetInstall")
+        self.setObjectName("window")
+        self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
+        self.setStyleSheet(STYLE)
+        self.resize(1280, 800)
+        self.bindings = []
+        self.lang = 0
+        self.stage = 0
+        self.failed = False
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(22, 14, 22, 20)
+        top = QHBoxLayout()
+        top.addWidget(label("✦   GeminiOS", "heading"))
+        top.addWidget(label("    2.2.0    /    NETINSTALL", "eyebrow"))
+        top.addStretch()
+        self.locale_combo = Choice()
+        self.locale_combo.addItems(LOCALES)
+        top.addWidget(self.locale_combo)
+        self.power = self.action("power", self.shutdown, "quiet")
+        top.addWidget(self.power)
+        outer.addLayout(top)
+        body = QHBoxLayout()
+        body.setSpacing(16)
+        outer.addLayout(body, 1)
+        self.rail = QFrame()
+        self.rail.setObjectName("surface")
+        self.rail.setFixedWidth(270)
+        rail = QVBoxLayout(self.rail)
+        rail.setContentsMargins(18, 20, 18, 24)
+        rail.addWidget(Orbit(), 2)
+        self.steps = [label("", "step") for _ in range(4)]
+        for step in self.steps:
+            rail.addWidget(step)
+        rail.addStretch(1)
+        rail.addWidget(self.text("fan", wrap=True))
+        body.addStretch(1)
+        body.addWidget(self.rail)
+        panel = QFrame()
+        panel.setObjectName("surface")
+        panel.setMaximumWidth(960)
+        body.addWidget(panel, 100)
+        body.addStretch(1)
+        self.content = QVBoxLayout(panel)
+        self.content.setContentsMargins(34, 26, 34, 24)
+        self.count = label("", "eyebrow")
+        self.content.addWidget(self.count)
+        self.heading = label("", "title", True)
+        self.content.addWidget(self.heading)
         self.stack = QStackedWidget()
-        root.addWidget(self.stack, 1)
-
-        # Page 0: Disk & Filesystem
-        p0 = QWidget()
-        l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Install GeminiOS 2.1.0 to Disk")
-        t0.setObjectName("Title")
-        a0 = QLabel("NetInstall  ·  Internet required  ·  4 GiB RAM recommended")
-        a0.setObjectName("Accent")
-        l0.addWidget(t0)
-        l0.addWidget(a0)
-        l0.addSpacing(14)
-
-        form0 = QFormLayout()
-        self.disk_combo = QComboBox()
-        self.refresh = QPushButton("Refresh disks")
-        self.refresh.setObjectName("Secondary")
-        self.refresh.clicked.connect(self.refresh_disks)
-        self.disk_hint = QLabel()
-        self.disk_hint.setWordWrap(True)
-        self.disk_hint.setObjectName("Warn")
-
-        self.fs_combo = QComboBox()
-        self.fs_combo.addItems(["ext4", "btrfs"])
-
-        self.swap_combo = QComboBox()
-        self.swap_combo.addItem("4 GB swapfile (Recommended)", 4)
-        self.swap_combo.addItem("8 GB swapfile", 8)
-        self.swap_combo.addItem("No swap", 0)
-
-        mode_str = "UEFI (GPT + EFI System Partition)" if Path("/sys/firmware/efi").exists() else "Legacy BIOS (GPT + bios_grub)"
-        form0.addRow("Target Disk:", self.disk_combo)
-        form0.addRow("", self.refresh)
-        form0.addRow("Filesystem:", self.fs_combo)
-        form0.addRow("Swap:", self.swap_combo)
-        form0.addRow("Boot Mode:", QLabel(mode_str))
-        l0.addLayout(form0)
-        l0.addWidget(self.disk_hint)
-        self.swap_combo.currentIndexChanged.connect(self.refresh_disks)
-        self.refresh_disks()
-        l0.addSpacing(12)
-        info = QLabel("Connect via Ethernet or Wi-Fi. Plasma, Firefox, Google Drive and the full app set "
-                      "will download and verify in memory before the selected disk is erased.")
-        info.setWordWrap(True)
-        l0.addWidget(info)
-        network = QPushButton("Connect to Wi-Fi / Network settings")
-        network.clicked.connect(lambda: subprocess.Popen(
-            ["xterm", "-fa", "DejaVu Sans Mono", "-fs", "12", "-e", "sudo", "-n", "nmtui"]))
-        l0.addWidget(network)
-        l0.addStretch()
-        self.stack.addWidget(p0)
-
-        # Page 1: Account & Locale
-        p1 = QWidget()
-        l1 = QVBoxLayout(p1)
-        t1 = QLabel("User & System")
-        t1.setObjectName("Title")
-        l1.addWidget(t1)
-        l1.addSpacing(12)
-        form1 = QFormLayout()
-        self.user_edit = QLineEdit()
-        self.pass_edit = QLineEdit()
-        self.pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pass_edit.setPlaceholderText("At least 8 characters")
-        self.pass2_edit = QLineEdit()
-        self.pass2_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pass2_edit.setPlaceholderText("Confirm password")
-        self.host_edit = QLineEdit("geminios")
-        self.tz_combo = QComboBox()
-        self.tz_combo.addItems(["Europe/Kyiv", "UTC", "Europe/Warsaw", "Europe/Berlin", "America/New_York"])
-        self.locale_combo = QComboBox()
-        self.locale_combo.addItems(LOCALES.keys())
-        form1.addRow("System language:", self.locale_combo)
-        self.keymap_combo = QComboBox()
-        self.keymap_combo.addItems(["us", "ru", "ua"])
-        form1.addRow("Username:", self.user_edit)
-        form1.addRow("Password:", self.pass_edit)
-        form1.addRow("Confirm Password:", self.pass2_edit)
-        form1.addRow("Hostname:", self.host_edit)
-        form1.addRow("Timezone:", self.tz_combo)
-        form1.addRow("Console Keymap:", self.keymap_combo)
-        l1.addLayout(form1)
-        l1.addStretch()
-        self.stack.addWidget(p1)
-
-        # Page 2: Gemini AI & Repositories
-        p2 = QWidget()
-        l2 = QVBoxLayout(p2)
-        t2 = QLabel("Gemini AI & Package Bridges")
-        t2.setObjectName("Title")
-        l2.addWidget(t2)
-        l2.addSpacing(10)
-        self.api_edit = QLineEdit()
-        self.api_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_edit.setPlaceholderText("Optional: Google Gemini API Key (AIza...)")
-        self.arch_cb = QCheckBox("Enable Arch Linux Official Repository Bridge (`gem repo enable arch`)")
-        self.arch_cb.setChecked(True)
-        self.aur_cb = QCheckBox("Enable AUR Bridge (`yay` + `makepkg`)")
-        self.aur_cb.setChecked(False)
-        l2.addWidget(self.api_edit)
-        l2.addSpacing(12)
-        l2.addWidget(self.arch_cb)
-        l2.addWidget(self.aur_cb)
-        l2.addSpacing(16)
-        self.summary_lbl = QLabel("")
-        self.summary_lbl.setWordWrap(True)
-        self.summary_lbl.setTextFormat(Qt.TextFormat.PlainText)
-        self.warn_lbl = QLabel("WARNING: All existing data on the selected disk will be erased!")
-        self.warn_lbl.setObjectName("Warn")
-        l2.addWidget(self.summary_lbl)
-        l2.addWidget(self.warn_lbl)
-        self.confirm = QLineEdit()
-        l2.addWidget(self.confirm)
-        l2.addStretch()
-        self.stack.addWidget(p2)
-
-        # Page 3: Progress & Log
-        p3 = QWidget()
-        l3 = QVBoxLayout(p3)
-        t3 = QLabel("✦ Installing GeminiOS 2.1.0...")
-        t3.setObjectName("Title")
-        self.status_lbl = QLabel("Starting installation...")
-        self.pbar = QProgressBar()
-        self.pbar.setRange(0, 100)
-        self.status_lbl.setWordWrap(True)
-        self.status_lbl.setTextFormat(Qt.TextFormat.PlainText)
-        self.log_box = QTextEdit()
-        self.log_box.setReadOnly(True)
-        l3.addWidget(t3)
-        l3.addWidget(self.status_lbl)
-        l3.addWidget(self.pbar)
-        l3.addSpacing(10)
-        self.log_box.document().setMaximumBlockCount(1200)
-        l3.addSpacing(10)
-        l3.addWidget(self.log_box, 1)
-        self.stack.addWidget(p3)
-
-        # Navigation
+        self.content.addWidget(self.stack, 1)
+        self.disk_page()
+        self.account_page()
+        self.review_page()
+        self.progress_page()
         nav = QHBoxLayout()
-        self.back_btn = QPushButton("Back")
-        self.back_btn.setObjectName("Secondary")
-        self.back_btn.clicked.connect(self.go_back)
-        self.next_btn = QPushButton("Next")
-        self.next_btn.clicked.connect(self.go_next)
-        self.retry_btn = QPushButton("Back to setup")
-        self.retry_btn.clicked.connect(self.reset_wizard)
-        self.retry_btn.hide()
-        self.reboot_btn = QPushButton("Reboot Now")
-        self.reboot_btn.setVisible(False)
-        self.reboot_btn.clicked.connect(lambda: subprocess.Popen(["systemctl", "reboot"]))
+        self.back_btn = self.action("back", self.go_back, "quiet")
+        self.next_btn = button("", self.go_next, "primary")
+        self.retry_btn = self.action("retry", self.reset_wizard)
+        self.reboot_btn = self.action("reboot", lambda: subprocess.Popen(["systemctl", "reboot"]), "primary")
         nav.addWidget(self.back_btn)
         nav.addStretch()
-        nav.addWidget(self.retry_btn)
-        nav.addWidget(self.reboot_btn)
-        nav.addWidget(self.next_btn)
-        root.addLayout(nav)
+        for b in (self.retry_btn, self.reboot_btn, self.next_btn):
+            nav.addWidget(b)
+        self.content.addLayout(nav)
+        self.locale_combo.currentIndexChanged.connect(self.language_changed)
+        self.keymap_combo.activated.connect(lambda _: setattr(self, "explicit_layout", True))
+        self.language_changed(0)
+        self.refresh_disks()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.rail.setVisible(self.width() >= 990)
+        m = 32 if self.width() >= 980 else 16
+        self.content.setContentsMargins(m, m // 2, m, m // 2)
+
+    def tr_key(self, key):
+        return STRINGS[key][self.lang]
+
+    def text(self, key, name="caption", wrap=False):
+        w = label("", name, wrap)
+        self.bindings.append((w, key))
+        return w
+
+    def action(self, key, callback, name=""):
+        b = button("", callback, name)
+        self.bindings.append((b, key))
+        return b
+
+    def page(self):
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        view = QWidget()
+        layout = QVBoxLayout(view)
+        layout.setContentsMargins(0, 12, 12, 12)
+        layout.setSpacing(16)
+        area.setWidget(view)
+        self.stack.addWidget(area)
+        return layout
+
+    def field(self, key, widget):
+        box = QVBoxLayout()
+        box.setSpacing(7)
+        title = self.text(key)
+        title.setBuddy(widget)
+        box.addWidget(title)
+        box.addWidget(widget)
+        return box
+
+    def disk_page(self):
+        page = self.page()
+        card = QFrame()
+        card.setObjectName("card")
+        row = QHBoxLayout(card)
+        row.setContentsMargins(20, 17, 18, 17)
+        info = QVBoxLayout()
+        info.addWidget(self.text("net", "heading"))
+        info.addWidget(self.text("netnote", wrap=True))
+        row.addLayout(info, 1)
+        row.addWidget(self.action("network", self.network))
+        page.addWidget(card)
+        self.disk_combo = Choice()
+        self.disk_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.refresh = self.action("refresh", self.refresh_disks)
+        drives = QHBoxLayout()
+        drives.addLayout(self.field("disk", self.disk_combo), 1)
+        drives.addWidget(self.refresh, 0, Qt.AlignmentFlag.AlignBottom)
+        page.addLayout(drives)
+        self.disk_hint = label("", "caption", True)
+        page.addWidget(self.disk_hint)
+        self.fs_combo = Choice()
+        self.fs_combo.addItems(["ext4", "btrfs"])
+        self.swap = QSpinBox()
+        self.swap.setRange(0, 2**31 - 1)
+        self.swap.setValue(4)
+        self.swap.setAccelerated(True)
+        self.swap.setKeyboardTracking(False)
+        self.swap.valueChanged.connect(self.update_disks)
+        options = QHBoxLayout()
+        options.setSpacing(16)
+        options.addLayout(self.field("fs", self.fs_combo))
+        self.swap.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        sizing = QVBoxLayout()
+        sizing.addWidget(self.text("swap"))
+        adjust = QHBoxLayout()
+        adjust.addWidget(button("−", self.swap.stepDown))
+        adjust.addWidget(self.swap, 1)
+        adjust.addWidget(button("+", self.swap.stepUp))
+        sizing.addLayout(adjust)
+        options.addLayout(sizing)
+        page.addLayout(options)
+        self.swap_help = label("", "caption", True)
+        page.addWidget(self.swap_help)
+        page.addStretch()
+
+    def account_page(self):
+        page = self.page()
+        page.addWidget(self.text("local", wrap=True))
+        self.user_edit = QLineEdit()
+        self.host_edit = QLineEdit("geminios")
+        self.pass_edit, self.pass2_edit = QLineEdit(), QLineEdit()
+        self.tz_combo = Choice()
+        self.tz_combo.addItems(sorted(available_timezones() | {"Europe/Kyiv", "UTC"}))
+        self.tz_combo.setCurrentText("Europe/Kyiv")
+        self.keymap_combo = Choice()
+        for layout, code in [("US", "us"), ("US + RU", "ru"), ("US + UA", "ua")]:
+            self.keymap_combo.addItem(layout, code)
+        grid = QGridLayout()
+        grid.setSpacing(16)
+        for i, (key, w) in enumerate(
+            [
+                ("user", self.user_edit),
+                ("host", self.host_edit),
+                ("pass", self.pass_edit),
+                ("again", self.pass2_edit),
+                ("tz", self.tz_combo),
+                ("layout", self.keymap_combo),
+            ]
+        ):
+            grid.addLayout(self.field(key, w), i // 2, i % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        page.addLayout(grid)
+        self.reveal = QCheckBox()
+        self.bindings.append((self.reveal, "show"))
+        self.reveal.toggled.connect(self.show_passwords)
+        self.show_passwords(False)
+        page.addWidget(self.reveal)
+        page.addStretch()
+
+    def review_page(self):
+        page = self.page()
+        self.summary_lbl = label("", "heading", True)
+        page.addWidget(self.summary_lbl)
+        self.api_edit = QLineEdit()
+        self.api_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        page.addLayout(self.field("key", self.api_edit))
+        self.arch_cb, self.aur_cb = QCheckBox(), QCheckBox()
+        self.arch_cb.setChecked(True)
+        self.aur_cb.toggled.connect(self.aur_changed)
+        self.bindings.extend([(self.arch_cb, "arch"), (self.aur_cb, "aur")])
+        page.addWidget(self.arch_cb)
+        page.addWidget(self.aur_cb)
+        self.warn_lbl = label("", "warning", True)
+        page.addWidget(self.warn_lbl)
+        self.confirm = QLineEdit()
+        self.confirm.textChanged.connect(self.check_confirm)
+        page.addWidget(self.confirm)
+        page.addStretch()
+
+    def progress_page(self):
+        page = self.page()
+        self.status_lbl = label("", "heading", True)
+        self.pbar = QProgressBar()
+        self.pbar.setTextVisible(False)
+        self.log_box = QPlainTextEdit()
+        self.log_box.setReadOnly(True)
+        self.log_box.document().setMaximumBlockCount(1200)
+        page.addWidget(self.status_lbl)
+        page.addWidget(self.pbar)
+        page.addWidget(self.text("log"))
+        page.addWidget(self.log_box, 1)
+
+    def language_changed(self, index):
+        self.lang = index
+        for widget, key in self.bindings:
+            widget.setText(self.tr_key(key))
+        self.locale_combo.setAccessibleName(self.tr_key("lang"))
+        self.locale_combo.setToolTip(self.tr_key("lang"))
+        if not getattr(self, "explicit_layout", False):
+            self.keymap_combo.setCurrentIndex(index)
+        self.pass_edit.setPlaceholderText(self.tr_key("min"))
+        self.pass2_edit.setPlaceholderText(self.tr_key("again"))
+        self.update_disks()
         self._refresh_nav()
 
+    def show_passwords(self, visible):
+        for field in (self.pass_edit, self.pass2_edit):
+            field.setEchoMode(QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password)
+
+    def aur_changed(self, active):
+        if active:
+            self.arch_cb.setChecked(True)
+        self.arch_cb.setEnabled(not active)
+
+    def network(self):
+        subprocess.Popen(["xterm", "-fa", "DejaVu Sans Mono", "-fs", "12", "-e", "sudo", "-n", "nmtui"])
+
+    def ask(self, message, action):
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("GeminiOS")
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(message)
+        cancel = dialog.addButton(self.tr_key("cancel"), QMessageBox.ButtonRole.RejectRole)
+        yes = dialog.addButton(self.tr_key(action), QMessageBox.ButtonRole.AcceptRole)
+        dialog.setDefaultButton(cancel)
+        dialog.exec()
+        return dialog.clickedButton() is yes
+
+    def shutdown(self):
+        if self.ask(self.tr_key("power") + "?", "power"):
+            subprocess.Popen(["systemctl", "poweroff"])
+
+    def closeEvent(self, event):
+        event.ignore()
+
+    def refresh_disks(self):
+        try:
+            self.devices = disks()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            self.devices = []
+        self.update_disks()
+
+    def update_disks(self):
+        selected = self.disk_combo.currentData()
+        old = getattr(self, "identities", {}).get(selected)
+        self.disk_combo.clear()
+        self.disk_combo.addItem(self.tr_key("choose"), None)
+        self.identities = {}
+        for dev in getattr(self, "devices", []):
+            if rejection(dev, self.swap.value()):
+                continue
+            path = dev["path"]
+            self.identities[path] = str(dev["diskseq"])
+            self.disk_combo.addItem(
+                f"{path}  ·  {dev['size'] / GIB:.1f} GiB  ·  {dev.get('model') or 'Disk'}", path
+            )
+            if selected == path and old == self.identities[path]:
+                self.disk_combo.setCurrentIndex(self.disk_combo.count() - 1)
+        required = 12 + self.swap.value()
+        self.disk_hint.setText(self.tr_key("empty").format(required))
+        self.disk_hint.setVisible(not self.identities)
+        self.swap_help.setText(self.tr_key("swapnote").format(required))
+
+    def check_confirm(self):
+        if self.stack.currentIndex() == 2:
+            self.next_btn.setEnabled(self.confirm.text() == self.disk_combo.currentData())
+
+    def _refresh_nav(self):
+        i = self.stack.currentIndex()
+        self.count.setText(
+            f"{i + 1:02}   /   04     ·     "
+            + ("UEFI" if Path("/sys/firmware/efi").exists() else "BIOS")
+            + "   /   GPT"
+        )
+        self.heading.setText(self.tr_key(("intro", "profile", "check", "working")[i]))
+        for j, key in enumerate(("drive", "account", "review", "install")):
+            step = self.steps[j]
+            role(step, "active" if i == j else "done" if i > j else "step")
+            step.setText(("✓" if j < i else f"{j + 1:02}") + "    " + self.tr_key(key))
+        self.power.setEnabled(i != 3 or self.failed or self.stage == 100)
+        self.locale_combo.setEnabled(i != 3)
+        self.back_btn.setVisible(i in (1, 2))
+        self.next_btn.setVisible(i != 3)
+        self.next_btn.setEnabled(True)
+        self.retry_btn.setVisible(self.failed)
+        self.reboot_btn.setVisible(self.stage == 100 and not self.failed)
+        self.next_btn.setText(self.tr_key("go") if i == 2 else self.tr_key("next") + "   →")
+        role(self.next_btn, "danger" if i == 2 else "primary")
+        if i == 2:
+            disk = self.disk_combo.currentData()
+            self.confirm.clear()
+            self.confirm.setPlaceholderText(self.tr_key("type").format(disk))
+            self.warn_lbl.setText(self.tr_key("erase").format(disk))
+            self.summary_lbl.setText(
+                f"{self.disk_combo.currentText()}  ·  {self.fs_combo.currentText()}  ·  Swap {self.swap.value()} GiB\n"
+                f"{self.user_edit.text()} @ {self.host_edit.text()}  ·  {self.tz_combo.currentText()}  ·  {self.locale_combo.currentText()}"
+            )
+            self.check_confirm()
+
     def reset_wizard(self):
-        self.retry_btn.hide()
-        self.next_btn.show()
+        self.failed = False
+        self.stage = 0
         self.log_box.clear()
         self.pbar.setValue(0)
         self.refresh_disks()
-        self.stack.setCurrentIndex(0)
+        self.move_to(0)
+
+    def move_to(self, i):
+        self.stack.setCurrentIndex(i)
+        self.stack.currentWidget().verticalScrollBar().setValue(0)
+        self.reveal.setChecked(False)
         self._refresh_nav()
-
-    def closeEvent(self, event):
-        if hasattr(self, "worker") and self.worker.isRunning():
-            event.ignore()
-        else:
-            super().closeEvent(event)
-
-    def refresh_disks(self):
-        self.disk_combo.clear()
-        self.disk_combo.addItem("Select an unused disk…", None)
-        self.identities = {}
-        excluded = []
-        try:
-            for dev in disks():
-                if dev["type"] != "disk":
-                    continue
-                path = dev["path"]
-                reason = rejection(dev, self.swap_combo.currentData())
-                if reason:
-                    excluded.append(f"{path} — {reason}")
-                    continue
-                self.identities[path] = str(dev["diskseq"])
-                self.disk_combo.addItem(f"{path} · {dev['size']/GIB:.1f} GiB · {dev.get('model') or 'Disk'}", path)
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            excluded.append(str(exc))
-        self.disk_hint.setText("\n".join(excluded[:3]))
-
-    def _refresh_nav(self):
-        idx = self.stack.currentIndex()
-        self.back_btn.setVisible(idx in (1, 2))
-        if idx == 2:
-            self.confirm.clear()
-            self.confirm.setPlaceholderText(f"Type {self.disk_combo.currentData()} to confirm erasure")
-            self.summary_lbl.setText(
-                f"Target: {self.disk_combo.currentText()} · {self.fs_combo.currentText()} · swap {self.swap_combo.currentData()} GiB\n"
-                f"User: {self.user_edit.text().strip()} @ {self.host_edit.text().strip()} ({self.tz_combo.currentText()})"
-            )
-            self.next_btn.setText("Erase Disk & Install")
-            self.next_btn.setObjectName("Danger")
-            self.next_btn.setStyleSheet(INSTALLER_QSS)
-        elif idx == 3:
-            self.next_btn.setVisible(False)
-        else:
-            self.next_btn.setText("Next")
-            self.next_btn.setObjectName("")
-            self.next_btn.setStyleSheet(INSTALLER_QSS)
 
     def go_back(self):
-        self.stack.setCurrentIndex(max(0, self.stack.currentIndex() - 1))
-        self._refresh_nav()
+        self.move_to(max(0, self.stack.currentIndex() - 1))
+
+    def warn(self, key):
+        QMessageBox.warning(self, "GeminiOS", self.tr_key(key))
 
     def go_next(self):
-        idx = self.stack.currentIndex()
-        if idx == 0:
+        i = self.stack.currentIndex()
+        if i == 0:
+            self.swap.interpretText()
             if not self.disk_combo.currentData():
-                QMessageBox.warning(self, "No Disk", "No target disk detected. Attach a disk in QEMU/VMware/PC first.")
-                return
-            self.stack.setCurrentIndex(1)
-            self._refresh_nav()
-        elif idx == 1:
-            if not self.user_edit.text().strip():
-                QMessageBox.warning(self, "Missing Username", "Please enter a username.")
-                return
-            if not self.pass_edit.text() or self.pass_edit.text() != self.pass2_edit.text():
-                QMessageBox.warning(self, "Password Mismatch", "Passwords must not be empty and must match.")
-                return
+                return self.warn("choose")
+            self.move_to(1)
+        elif i == 1:
+            password = self.pass_edit.text()
+            if len(password) < 6:
+                return self.warn("min")
+            if password != self.pass2_edit.text():
+                return self.warn("mismatch")
             try:
-                validate_user(self.user_edit.text().strip(), self.host_edit.text().strip(),
-                              self.pass_edit.text(), self.tz_combo.currentText(), "")
-            except ValueError as exc:
-                QMessageBox.warning(self, "Account", str(exc))
+                validate_user(
+                    self.user_edit.text().strip(),
+                    self.host_edit.text().strip(),
+                    password,
+                    self.tz_combo.currentText(),
+                    "",
+                )
+            except ValueError:
+                return self.warn("invalid")
+            self.move_to(2)
+        elif i == 2:
+            disk = self.disk_combo.currentData()
+            if not disk or self.confirm.text() != disk:
                 return
-            self.stack.setCurrentIndex(2)
-            self._refresh_nav()
-        elif idx == 2:
-            if self.confirm.text() != self.disk_combo.currentData():
-                QMessageBox.warning(self, "Confirm disk", self.confirm.placeholderText())
-                return
-            ans = QMessageBox.question(
-                self,
-                "Confirm Disk Erase",
-                f"Erase ALL data on {self.disk_combo.currentData()} and install GeminiOS 2.1.0?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
-            )
-            if ans != QMessageBox.StandardButton.Yes:
-                return
-            self.start_install()
+            if not re.fullmatch(r"[\w.-]{0,512}", self.api_edit.text().strip(), re.ASCII):
+                return self.warn("badkey")
+            if self.ask(self.tr_key("erase").format(disk), "go"):
+                self.start_install()
 
     def start_install(self):
         try:
             target_disk = self.disk_combo.currentData()
             if not target_disk:
-                QMessageBox.warning(self, "No Disk", "Target disk is invalid or not selected.")
+                self.warn("choose")
                 return
 
-            self.stack.setCurrentIndex(3)
+            self.move_to(3)
+            self._on_progress(0, "")
             self._refresh_nav()
 
             backend = BACKEND_PATH
@@ -424,16 +484,26 @@ class GeminiInstaller(QWidget):
 
             py_bin = sys.executable if sys.executable else "/usr/bin/python3"
             base_cmd = [
-                py_bin, backend,
-                "--disk", target_disk,
-                "--fs", self.fs_combo.currentText(),
-                "--swap-gb", str(self.swap_combo.currentData()),
-                "--username", self.user_edit.text().strip(),
-                "--disk-seq", self.identities[target_disk],
-                "--locale", LOCALES[self.locale_combo.currentText()],
-                "--hostname", self.host_edit.text().strip() or "geminios",
-                "--timezone", self.tz_combo.currentText(),
-                "--keymap", self.keymap_combo.currentText(),
+                py_bin,
+                backend,
+                "--disk",
+                target_disk,
+                "--fs",
+                self.fs_combo.currentText(),
+                "--swap-gb",
+                str(self.swap.value()),
+                "--username",
+                self.user_edit.text().strip(),
+                "--disk-seq",
+                self.identities[target_disk],
+                "--locale",
+                LOCALES[self.locale_combo.currentText()],
+                "--hostname",
+                self.host_edit.text().strip() or "geminios",
+                "--timezone",
+                self.tz_combo.currentText(),
+                "--keymap",
+                self.keymap_combo.currentData(),
             ]
             secrets = {"password": self.pass_edit.text(), "api_key": self.api_edit.text().strip()}
             for field in (self.pass_edit, self.pass2_edit, self.api_edit):
@@ -446,7 +516,10 @@ class GeminiInstaller(QWidget):
             # Choose elevated executor: direct root > passwordless sudo (live session) > pkexec > sudo
             if hasattr(os, "geteuid") and os.geteuid() == 0:
                 cmd = base_cmd
-            elif shutil.which("sudo") and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
+            elif (
+                shutil.which("sudo")
+                and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+            ):
                 cmd = ["sudo", "-n"] + base_cmd
             elif shutil.which("pkexec"):
                 cmd = ["pkexec"] + base_cmd
@@ -455,34 +528,32 @@ class GeminiInstaller(QWidget):
 
             self.worker = InstallWorker(cmd, secrets)
             self.worker.progress_sig.connect(self._on_progress)
-            self.worker.log_sig.connect(self.log_box.append)
+            self.worker.log_sig.connect(self.log_box.appendPlainText)
             self.worker.done_sig.connect(self._on_done)
             self.worker.start()
         except Exception as exc:
-            QMessageBox.critical(self, "Execution Error", f"Failed to start installer backend:\n{exc}")
+            self._on_done(False, str(exc))
 
-    def _on_progress(self, pct: int, msg: str):
+    def _on_progress(self, pct, msg):
+        self.stage = pct
         self.pbar.setValue(pct)
-        self.status_lbl.setText(msg)
+        detail = re.search(r"\(\d+ MiB\)", msg)
+        text = self.tr_key(pct) if pct in STRINGS else msg
+        self.status_lbl.setText(f"{pct}%    {text}" + ("  " + detail[0] if detail else ""))
 
-    def _on_done(self, ok: bool, msg: str):
+    def _on_done(self, ok, msg):
+        self.failed = not ok
         if ok:
-            self.status_lbl.setText("✦ GeminiOS 2.1.0 успешно установлен на диск!")
-            self.pbar.setValue(100)
-            self.reboot_btn.setVisible(True)
+            self._on_progress(100, "")
         else:
-            self.status_lbl.setText(msg)
-            self.retry_btn.show()
-            QMessageBox.critical(self, "Installation Error", msg)
-
-
-def main() -> int:
-    app = QApplication(sys.argv)
-    app.setDesktopFileName("geminios-installer")
-    win = GeminiInstaller()
-    win.show()
-    return app.exec()
+            self.status_lbl.setText(self.tr_key("fail"))
+            self.log_box.appendPlainText(msg)
+        self._refresh_nav()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    app = QApplication(sys.argv)
+    app.setDesktopFileName("geminios-installer")
+    win = GeminiInstaller()
+    win.showFullScreen()
+    sys.exit(app.exec())

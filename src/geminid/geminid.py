@@ -76,15 +76,18 @@ def make_handler(state):
             cfg = backend.config
             fb = cfg.get("fallback", {})
             if self.path == "/v1/health":
-                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.1.0"})
+                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.2.0"})
             elif self.path == "/v1/status":
                 self.reply(200, {
                     "cloud_configured": bool(backend.get_api_key()),
+                    "pro_model": cfg["gemini"].get("pro_model"),
                     "cloud_model": cfg["gemini"]["model"],
                     "fallback_enabled": bool(fb.get("enabled") and fb.get("user_consented")),
                     "fallback_model": fb.get("model", "auto"),
                     "agent_enabled": cfg.get("agent", {}).get("enabled", False),
                 })
+            elif self.path == "/v1/models":
+                self.reply(200, backend.list_models())
             elif self.path == "/v1/hwcheck":
                 self.reply(200, evaluate_gemma_capability())
             else:
@@ -137,13 +140,15 @@ def make_handler(state):
                 agent = backend.config.get("agent", {})
                 if not agent.get("enabled"):
                     return self.send_error_json(403, "Agent disabled")
-                result = backend.generate(prompt, system_prompt=AGENT_SYSTEM_PROMPT, prefer=prefer)
+                result = backend.generate(prompt, system_prompt=AGENT_SYSTEM_PROMPT, prefer=prefer,
+                                          model=body.get("model"), messages=messages, use_pro=body.get("pro") is True)
                 if result["ok"]:
                     plan = extract_json_plan(result.pop("response"))
                     plan["steps"] = plan["steps"][:agent.get("max_steps", 8)]
                     result["plan"] = plan
             else:
-                result = backend.generate(prompt, messages=messages, prefer=prefer, use_pro=body.get("pro") is True)
+                result = backend.generate(prompt, messages=messages, prefer=prefer,
+                                          model=body.get("model"), use_pro=body.get("pro") is True)
             self.reply(200 if result["ok"] else 502, result)
 
     return Handler

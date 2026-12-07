@@ -5,8 +5,12 @@ Rectangle {
     id: root
     width: 1920
     height: 1080
-    color: "#0B0D11"
+    color: "#101118"
 
+    function localized(en, ru, uk) {
+        var lang = Qt.locale().name.split("_")[0];
+        return lang === "ru" ? ru : lang === "uk" ? uk : en;
+    }
     property string activeUser: {
         try {
             if (userModel && userModel.lastUser && userModel.lastUser.length > 0) {
@@ -51,7 +55,7 @@ Rectangle {
         Text {
             id: dateText
             anchors.horizontalCenter: parent.horizontalCenter
-            color: "#A8C7FA"
+            color: "#B2C5FF"
             font.family: "Roboto"
             font.pixelSize: 18
             font.weight: Font.Normal
@@ -72,10 +76,10 @@ Rectangle {
     // Material Design 3 Dark ChromeOS Floating Login Card
     Rectangle {
         id: loginCard
-        width: 400
+        width: Math.min(440, root.width - 40)
         height: 380
-        radius: 28
-        color: "#E61A1C24"
+        radius: 36
+        color: "#F21A1C26"
         border.color: "#383C48"
         border.width: 1
         anchors.centerIn: parent
@@ -101,7 +105,7 @@ Rectangle {
                 height: 46
                 radius: 23
                 color: "#12141A"
-                border.color: usernameInput.activeFocus ? "#A8C7FA" : "#44474E"
+                border.color: usernameInput.activeFocus ? "#B2C5FF" : "#44474E"
                 border.width: usernameInput.activeFocus ? 2 : 1
 
                 Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -110,7 +114,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 18
-                    text: "Username"
+                    text: root.localized("Username", "Имя пользователя", "Ім’я користувача")
                     color: "#8E9099"
                     font.family: "Roboto"
                     font.pixelSize: 14
@@ -125,8 +129,8 @@ Rectangle {
                     anchors.rightMargin: 18
                     verticalAlignment: TextInput.AlignVCenter
                     color: "#F0F0F8"
-                    selectionColor: "#A8C7FA"
-                    selectedTextColor: "#062E6F"
+                    selectionColor: "#B2C5FF"
+                    selectedTextColor: "#102751"
                     font.family: "Roboto"
                     font.pixelSize: 14
                     text: root.activeUser
@@ -142,7 +146,7 @@ Rectangle {
                 height: 46
                 radius: 23
                 color: "#12141A"
-                border.color: passwordInput.activeFocus ? "#A8C7FA" : "#44474E"
+                border.color: passwordInput.activeFocus ? "#B2C5FF" : "#44474E"
                 border.width: passwordInput.activeFocus ? 2 : 1
 
                 Behavior on border.color { ColorAnimation { duration: 150 } }
@@ -151,7 +155,7 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 18
-                    text: "Password"
+                    text: root.localized("Password", "Пароль", "Пароль")
                     color: "#8E9099"
                     font.family: "Roboto"
                     font.pixelSize: 14
@@ -167,8 +171,8 @@ Rectangle {
                     verticalAlignment: TextInput.AlignVCenter
                     echoMode: TextInput.Password
                     color: "#F0F0F8"
-                    selectionColor: "#A8C7FA"
-                    selectedTextColor: "#062E6F"
+                    selectionColor: "#B2C5FF"
+                    selectedTextColor: "#102751"
                     font.family: "Roboto"
                     font.pixelSize: 14
                     focus: true
@@ -183,14 +187,14 @@ Rectangle {
                 width: parent.width
                 height: 46
                 radius: 23
-                color: signInArea.containsMouse ? "#C2E7FF" : "#A8C7FA"
+                color: signInArea.containsMouse ? "#C2E7FF" : "#B2C5FF"
 
                 Behavior on color { ColorAnimation { duration: 150 } }
 
                 Text {
                     anchors.centerIn: parent
-                    text: "Sign in"
-                    color: "#062E6F"
+                    text: root.localized("Sign in", "Войти", "Увійти")
+                    color: "#102751"
                     font.family: "Roboto"
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -228,7 +232,7 @@ Rectangle {
         target: sddm
         function onLoginFailed() {
             var user = usernameInput.text.trim() || root.activeUser;
-            errorMsg.text = "Incorrect credentials for '" + user + "'.";
+            errorMsg.text = root.localized("Incorrect credentials", "Неверное имя или пароль", "Хибне ім’я або пароль");
             passwordInput.text = "";
             passwordInput.focus = true;
         }
@@ -244,15 +248,15 @@ Rectangle {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: "GeminiOS, powered by Linux"
-            color: "#E2E2E9"
+            color: "#E5E6F3"
             font.family: "Roboto"
             font.pixelSize: 15
             font.weight: Font.DemiBold
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "With Love, With Gemini"
-            color: "#A8C7FA"
+            text: root.localized("Independent fan project. Not a Google product.", "Фанатская разработка. Не продукт Google.", "Фанатська розробка. Не продукт Google.")
+            color: "#B2C5FF"
             font.family: "Roboto"
             font.pixelSize: 13
         }
@@ -275,8 +279,8 @@ Rectangle {
 
             Text {
                 anchors.centerIn: parent
-                text: "Restart"
-                color: "#E2E2E9"
+                text: root.localized("Restart", "Перезапустить", "Перезапустити")
+                color: "#E5E6F3"
                 font.family: "Roboto"
                 font.pixelSize: 13
             }
@@ -300,7 +304,7 @@ Rectangle {
 
             Text {
                 anchors.centerIn: parent
-                text: "Shut down"
+                text: root.localized("Shut down", "Выключить", "Вимкнути")
                 color: "#FFB4AB"
                 font.family: "Roboto"
                 font.pixelSize: 13

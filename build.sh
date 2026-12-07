@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GeminiOS 2.1.0 ("Aurora") — Master ISO & Package Builder
+# GeminiOS 2.2.0 ("Aurora") — Master ISO & Package Builder
 # Powered by Linux · With Love, With Gemini
 #
 # Usage:
@@ -154,7 +154,7 @@ EOF
         install -Dm644 "$ROOT_DIR/config/$item" "$ROOTFS/usr/share/geminios/release/$item"
     done
     install -Dm644 "$ROOT_DIR/config/desktop-packages.list" "$ROOTFS/usr/share/geminios/desktop-packages.list"
-    for item in privacy.py preferences.py; do
+    for item in privacy.py preferences.py material.py; do
         install -Dm644 "$ROOT_DIR/src/integrations/system/$item" "$ROOTFS/usr/lib/geminios/$item"
     done
     install -Dm644 "$ROOT_DIR/src/integrations/system/gemini-privacy.desktop" "$ROOTFS/etc/xdg/autostart/gemini-privacy.desktop"
@@ -192,6 +192,7 @@ EOF
     install -Dm644 "${ROOT_DIR}/src/installer/geminios-installer.desktop" "${ROOTFS}/etc/skel/Desktop/geminios-installer.desktop"
     chmod +x "${ROOTFS}/etc/skel/Desktop/geminios-installer.desktop"
     install -Dm644 "$ROOT_DIR/src/installer/install_checks.py" "$ROOTFS/usr/lib/geminios/install_checks.py"
+    install -Dm644 "$ROOT_DIR/src/installer/languages.py" "$ROOTFS/usr/lib/geminios/languages.py"
 
     # 5. Live SquashFS + OverlayFS initcpio hooks
     install -Dm644 "${ROOT_DIR}/src/live-initcpio/install/geminios-live" "${ROOTFS}/etc/initcpio/install/geminios-live"
