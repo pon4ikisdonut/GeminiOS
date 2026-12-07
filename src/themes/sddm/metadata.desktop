@@ -2,7 +2,7 @@
 Name=GeminiOS Material 3 Dark
 Description=Custom Material Design 3 Dark login screen matching GeminiOS Plymouth boot splash
 Author=GeminiOS
-Version=2.0.0
+Version=2.1.0
 MainScript=Main.qml
 ConfigFile=theme.conf
 Type=sddm-theme

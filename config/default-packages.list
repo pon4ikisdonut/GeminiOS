@@ -1,4 +1,4 @@
-# GeminiOS Core can boot and install without a network connection.
+# Full system installed alongside desktop-packages.list during NetInstall.
 base pacman archlinux-keyring linux amd-ucode intel-ucode systemd systemd-sysvcompat iptables mkinitcpio
 networkmanager iwd bluez bluez-utils ufw
 pipewire pipewire-pulse pipewire-alsa wireplumber

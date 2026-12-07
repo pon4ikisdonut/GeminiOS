@@ -1,10 +1,10 @@
 NAME="GeminiOS"
-PRETTY_NAME="GeminiOS 2.0.0 (Aurora)"
+PRETTY_NAME="GeminiOS 2.1.0 (Aurora)"
 ID=geminios
 ID_LIKE=arch
-BUILD_ID="20261207"
-VERSION_ID="2.0.0"
-VERSION="2.0.0 (Aurora)"
+BUILD_ID="20261208"
+VERSION_ID="2.1.0"
+VERSION="2.1.0 (Aurora)"
 VERSION_CODENAME=aurora
 ANSI_COLOR="38;2;168;199;250"
 HOME_URL="https://github.com/pon4ikisdonut/GeminiOS"

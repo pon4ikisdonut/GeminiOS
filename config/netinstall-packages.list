@@ -1,0 +1,5 @@
+# Bootable installer and hardware support. Desktop packages are resolved online.
+base pacman archlinux-keyring linux linux-firmware amd-ucode intel-ucode systemd systemd-sysvcompat iptables mkinitcpio
+networkmanager wpa_supplicant sudo zsh bash curl python python-pyqt6 ttf-dejavu
+xorg-server xorg-xinit xf86-input-libinput xterm openbox mesa
+plymouth grub efibootmgr parted dosfstools e2fsprogs btrfs-progs rsync squashfs-tools arch-install-scripts

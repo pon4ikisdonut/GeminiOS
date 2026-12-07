@@ -76,7 +76,7 @@ def make_handler(state):
             cfg = backend.config
             fb = cfg.get("fallback", {})
             if self.path == "/v1/health":
-                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.0.0"})
+                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.1.0"})
             elif self.path == "/v1/status":
                 self.reply(200, {
                     "cloud_configured": bool(backend.get_api_key()),

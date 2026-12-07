@@ -1,5 +1,5 @@
 linux-headers base-devel git wget
 pipewire-jack qt6-multimedia-ffmpeg vulkan-radeon vulkan-intel
 breeze-gtk kde-gtk-config kate firefox-i18n-ru firefox-i18n-uk
-ark unzip 7zip okular gwenview spectacle haruna
+tesseract-data-eng ark unzip 7zip okular gwenview spectacle haruna
 noto-fonts-cjk ttf-roboto ttf-liberation

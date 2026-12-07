@@ -89,8 +89,8 @@ class Center(QWidget):
         header.setContentsMargins(25, 21, 25, 22)
         header.addWidget(label("AURORA   /   " + ("LIVE" if LIVE else "PLASMA"), "eyebrow"))
         import platform
-        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.0.0"
-        header.addWidget(label("GeminiOS " + version + "  Core", "title"))
+        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.1.0"
+        header.addWidget(label("GeminiOS " + version + "  Aurora", "title"))
         self.details = label("Получаем сведения о системе…")
         header.addWidget(self.details)
         header.addSpacing(8)

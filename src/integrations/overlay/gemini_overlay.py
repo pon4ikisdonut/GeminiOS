@@ -570,7 +570,7 @@ class GeminiSpotlightWindow(QWidget):
         brand_col.setSpacing(1)
         b_name = QLabel("Gemini Spotlight")
         b_name.setObjectName("SidebarTitle")
-        b_tag = QLabel("GeminiOS 2.0.0 · Material Design 3")
+        b_tag = QLabel("GeminiOS 2.1.0 · Material Design 3")
         b_tag.setObjectName("SidebarSub")
         brand_col.addWidget(b_name)
         brand_col.addWidget(b_tag)

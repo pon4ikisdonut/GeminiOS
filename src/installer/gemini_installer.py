@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GeminiOS 2.0.0 Graphical OS Installer (`gemini_installer.py`)
+GeminiOS 2.1.0 Graphical OS Installer (`gemini_installer.py`)
 Material Design 3 Dark PyQt6 wizard for installing GeminiOS to disk.
 """
 
@@ -11,14 +11,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices
+from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QFormLayout,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -97,77 +95,7 @@ QProgressBar::chunk {
     background-color: #A8C7FA;
     border-radius: 6px;
 }
-QFrame#PromoCard {
-    background-color: #191E28;
-    border: 1px solid #36445B;
-    border-radius: 14px;
-    padding: 10px 14px;
-}
-QLabel#PromoTitle {
-    font-size: 14px;
-    font-weight: 700;
-    color: #A8C7FA;
-}
-QLabel#PromoText {
-    font-size: 12px;
-    color: #C4C6D0;
-}
-QPushButton#PromoBtn {
-    background-color: #2F3B52;
-    color: #D3E3FD;
-    border: 1px solid #48597A;
-    border-radius: 14px;
-    padding: 6px 14px;
-    font-size: 12px;
-    font-weight: 600;
-}
-QPushButton#PromoBtn:hover {
-    background-color: #3C4B69;
-    border-color: #7CA1FF;
-}
-QPushButton#TelegramBtn {
-    background-color: #2AABEE;
-    color: #FFFFFF;
-    border: none;
-    border-radius: 18px;
-    padding: 10px 20px;
-    font-size: 13px;
-    font-weight: 600;
-}
-QPushButton#TelegramBtn:hover {
-    background-color: #229ED9;
-}
 """
-
-
-def create_opg_raduga_banner(parent=None) -> QFrame:
-    card = QFrame(parent)
-    card.setObjectName("PromoCard")
-    layout = QHBoxLayout(card)
-    layout.setContentsMargins(12, 8, 12, 8)
-    layout.setSpacing(12)
-
-    icon_label = QLabel("🌈")
-    icon_label.setStyleSheet("font-size: 26px; background: transparent;")
-    layout.addWidget(icon_label)
-
-    text_layout = QVBoxLayout()
-    text_layout.setSpacing(2)
-    title = QLabel("Чат комьюнити: ОПГ «Радуга»")
-    title.setObjectName("PromoTitle")
-    subtitle = QLabel("Общение, разработка GeminiOS, релизы и идеи в Telegram (t.me/OPG_R4duga)")
-    subtitle.setObjectName("PromoText")
-    text_layout.addWidget(title)
-    text_layout.addWidget(subtitle)
-    layout.addLayout(text_layout, 1)
-
-    btn = QPushButton("Вступить в чат")
-    btn.setObjectName("PromoBtn")
-    btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://t.me/OPG_R4duga")))
-    layout.addWidget(btn)
-
-    return card
 
 
 sys.path.insert(0, str(Path(BACKEND_PATH).parent))
@@ -208,7 +136,7 @@ class InstallWorker(QThread):
                     self.log_sig.emit(s)
             rc = proc.wait()
             if rc == 0:
-                self.done_sig.emit(True, "GeminiOS 2.0.0 has been installed successfully!")
+                self.done_sig.emit(True, "GeminiOS 2.1.0 has been installed successfully!")
             else:
                 self.done_sig.emit(False, f"Installer exited with code {rc}. Check log above.")
         except Exception as exc:
@@ -218,7 +146,7 @@ class InstallWorker(QThread):
 class GeminiInstaller(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Install GeminiOS 2.0.0")
+        self.setWindowTitle("Install GeminiOS 2.1.0")
         self.resize(720, 560)
         self.setStyleSheet(INSTALLER_QSS)
         root = QVBoxLayout(self)
@@ -229,9 +157,9 @@ class GeminiInstaller(QWidget):
         # Page 0: Disk & Filesystem
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Install GeminiOS 2.0.0 to Disk")
+        t0 = QLabel("✦ Install GeminiOS 2.1.0 to Disk")
         t0.setObjectName("Title")
-        a0 = QLabel("GeminiOS, powered by Linux — With Love, With Gemini")
+        a0 = QLabel("NetInstall  ·  Internet required  ·  4 GiB RAM recommended")
         a0.setObjectName("Accent")
         l0.addWidget(t0)
         l0.addWidget(a0)
@@ -265,7 +193,14 @@ class GeminiInstaller(QWidget):
         self.swap_combo.currentIndexChanged.connect(self.refresh_disks)
         self.refresh_disks()
         l0.addSpacing(12)
-        l0.addWidget(create_opg_raduga_banner(p0))
+        info = QLabel("Connect via Ethernet or Wi-Fi. Plasma, Firefox, Google Drive and the full app set "
+                      "will download and verify in memory before the selected disk is erased.")
+        info.setWordWrap(True)
+        l0.addWidget(info)
+        network = QPushButton("Connect to Wi-Fi / Network settings")
+        network.clicked.connect(lambda: subprocess.Popen(
+            ["xterm", "-fa", "DejaVu Sans Mono", "-fs", "12", "-e", "sudo", "-n", "nmtui"]))
+        l0.addWidget(network)
         l0.addStretch()
         self.stack.addWidget(p0)
 
@@ -336,19 +271,20 @@ class GeminiInstaller(QWidget):
         # Page 3: Progress & Log
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("✦ Installing GeminiOS 2.0.0...")
+        t3 = QLabel("✦ Installing GeminiOS 2.1.0...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Starting installation...")
         self.pbar = QProgressBar()
         self.pbar.setRange(0, 100)
-        self.promo_banner = create_opg_raduga_banner(p3)
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self.log_box = QTextEdit()
         self.log_box.setReadOnly(True)
         l3.addWidget(t3)
         l3.addWidget(self.status_lbl)
         l3.addWidget(self.pbar)
         l3.addSpacing(10)
-        l3.addWidget(self.promo_banner)
+        self.log_box.document().setMaximumBlockCount(1200)
         l3.addSpacing(10)
         l3.addWidget(self.log_box, 1)
         self.stack.addWidget(p3)
@@ -360,20 +296,27 @@ class GeminiInstaller(QWidget):
         self.back_btn.clicked.connect(self.go_back)
         self.next_btn = QPushButton("Next")
         self.next_btn.clicked.connect(self.go_next)
-        self.telegram_btn = QPushButton("Чат ОПГ «Радуга»")
-        self.telegram_btn.setObjectName("TelegramBtn")
-        self.telegram_btn.setVisible(False)
-        self.telegram_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.telegram_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://t.me/OPG_R4duga")))
+        self.retry_btn = QPushButton("Back to setup")
+        self.retry_btn.clicked.connect(self.reset_wizard)
+        self.retry_btn.hide()
         self.reboot_btn = QPushButton("Reboot Now")
         self.reboot_btn.setVisible(False)
         self.reboot_btn.clicked.connect(lambda: subprocess.Popen(["systemctl", "reboot"]))
         nav.addWidget(self.back_btn)
         nav.addStretch()
-        nav.addWidget(self.telegram_btn)
+        nav.addWidget(self.retry_btn)
         nav.addWidget(self.reboot_btn)
         nav.addWidget(self.next_btn)
         root.addLayout(nav)
+        self._refresh_nav()
+
+    def reset_wizard(self):
+        self.retry_btn.hide()
+        self.next_btn.show()
+        self.log_box.clear()
+        self.pbar.setValue(0)
+        self.refresh_disks()
+        self.stack.setCurrentIndex(0)
         self._refresh_nav()
 
     def closeEvent(self, event):
@@ -456,7 +399,7 @@ class GeminiInstaller(QWidget):
             ans = QMessageBox.question(
                 self,
                 "Confirm Disk Erase",
-                f"Erase ALL data on {self.disk_combo.currentData()} and install GeminiOS 2.0.0?",
+                f"Erase ALL data on {self.disk_combo.currentData()} and install GeminiOS 2.1.0?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
             )
             if ans != QMessageBox.StandardButton.Yes:
@@ -524,13 +467,12 @@ class GeminiInstaller(QWidget):
 
     def _on_done(self, ok: bool, msg: str):
         if ok:
-            self.status_lbl.setText("✦ GeminiOS 2.0.0 успешно установлен на диск!")
+            self.status_lbl.setText("✦ GeminiOS 2.1.0 успешно установлен на диск!")
             self.pbar.setValue(100)
-            self.telegram_btn.setText("Сообщество (t.me/OPG_R4duga)")
-            self.telegram_btn.setVisible(True)
             self.reboot_btn.setVisible(True)
         else:
             self.status_lbl.setText(msg)
+            self.retry_btn.show()
             QMessageBox.critical(self, "Installation Error", msg)
 
 

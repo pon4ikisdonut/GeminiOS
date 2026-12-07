@@ -55,9 +55,9 @@ GeminiOS/
 bash build.sh --docker
 ```
 Скрипт автоматически:
-- Соберет образ строителя `geminios-builder:2.0.0`
-- Развернет систему на базе Arch Linux и KDE Plasma 6
-- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-2.0.0-x86_64.iso`
+- Соберет образ строителя `geminios-builder:2.1.0`
+- Соберёт сетевой установщик с графическим мастером и NetworkManager
+- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-2.1.0-NetInstall-x86_64.iso`
 
 ### Запуск в эмуляторе QEMU
 После сборки ISO запустите тестовую виртуальную машину одной командой:
@@ -94,7 +94,7 @@ python tests/verify_geminios.py
 
 ## 5. Создание Pull Request (PR)
 
-1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 2.0.0 VERIFICATION CHECKS PASSED`.
+1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 2.1.0 VERIFICATION CHECKS PASSED`.
 2. Убедитесь, что в коммит **НЕ** попали временные файлы сборщика (`work/`, `out/`, `*.iso`).
 3. Запушьте ветку в свой форк:
    ```bash
@@ -107,3 +107,9 @@ python tests/verify_geminios.py
 
 ---
 💬 Вопросы, предложения и помощь: чат **[ОПГ «Радуга»](https://t.me/OPG_R4duga)**
+
+### Образы NetInstall
+
+В `config/netinstall-packages.list` входят только зависимости запуска, оборудования и мастера. Программы для установленной системы добавляйте в `config/default-packages.list` или `config/desktop-packages.list`. Обе части автоматически попадают в план установки. Сборка и проверка отклоняют образы больше 1900 МиБ.
+
+После тестовой установки, публикации пакетов в ветке `2.x` и отправки нового тега запустите `bash tools/publish_iso.sh путь-к-описанию.md`. Скрипт создаёт отдельный релиз с одним ISO и SHA-256. Для исправления опубликованного выпуска увеличьте номер версии. Старые релизы и вложения сохраняются.

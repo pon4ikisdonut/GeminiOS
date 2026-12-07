@@ -1,0 +1,7 @@
+#!/bin/sh
+# Keep the wizard available even when the user closes it to reconfigure networking.
+openbox &
+while :; do
+    /usr/bin/gemini-installer || xterm -fa "DejaVu Sans Mono" -e bash
+    sleep 1
+done

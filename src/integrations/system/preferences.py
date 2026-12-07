@@ -158,5 +158,5 @@ class Software(Panel):
         terminal = ["konsole", "--hold", "-e"]
         self.box.addWidget(self.action("Проверить доступную версию", terminal + ["gemini-update", "check"]))
         self.box.addWidget(self.action("Обновить GeminiOS и Arch Linux", terminal + ["sudo", "gemini-update", "upgrade"]))
-        self.box.addWidget(note("Core уже готов к работе. Установите дополнительные программы через интернет, когда будет удобно. В набор входят Kate, Ark, Okular, Gwenview, Spectacle, Haruna, языковые пакеты, шрифты, драйверы Vulkan и инструменты разработки. Размер загрузки покажет pacman перед подтверждением."))
-        self.box.addWidget(self.action("Доустановить приложения и драйверы", terminal + ["sudo", "gemini-update", "desktop"]))
+        self.box.addWidget(note("NetInstall устанавливает полный набор автоматически. Здесь можно восстановить программы или добавить их в прежнюю установку Core. В набор входят Kate, Ark, Okular, Gwenview, Spectacle, Haruna, языковые пакеты, шрифты, драйверы Vulkan и инструменты разработки. Размер загрузки покажет pacman перед подтверждением."))
+        self.box.addWidget(self.action("Установить или восстановить приложения", terminal + ["sudo", "gemini-update", "desktop"]))

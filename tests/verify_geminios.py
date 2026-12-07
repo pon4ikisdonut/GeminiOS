@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated verification suite for GeminiOS 2.0.0 source tree."""
+"""Automated verification suite for GeminiOS 2.1.0 source tree."""
 
 import json
 import py_compile
@@ -130,4 +130,4 @@ if __name__ == "__main__":
     check_agent_hwcheck()
     check_theme_assets()
     subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests")], check=True)
-    print("\nALL GEMINIOS 2.0.0 VERIFICATION CHECKS PASSED.")
+    print("\nALL GEMINIOS 2.1.0 VERIFICATION CHECKS PASSED.")

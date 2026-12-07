@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GeminiOS 2.0.0 ("Aurora") — Master ISO & Package Builder
+# GeminiOS 2.1.0 ("Aurora") — Master ISO & Package Builder
 # Powered by Linux · With Love, With Gemini
 #
 # Usage:
@@ -22,7 +22,7 @@ VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "${ROOT_DIR}/config/os-release")
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
 PACKAGE_VERSION="$(cat "$ROOT_DIR/config/package-version")"
 [[ ${PACKAGE_VERSION%-*} == "$VERSION" ]] || exit 1
-ISO_NAME="GeminiOS-${VERSION}-x86_64.iso"
+ISO_NAME="GeminiOS-${VERSION}-NetInstall-x86_64.iso"
 ISO_LABEL="GEMINIOS_${VERSION//./_}"
 
 log()  { printf "\033[1;34m[GeminiOS]\033[0m %s\n" "$*"; }
@@ -446,9 +446,9 @@ build_iso_native() {
     rm -rf "${WORK_DIR}"
     mkdir -p "${ROOTFS}" "${ISO_DIR}/live" "${ISO_DIR}/boot/grub/themes" "${OUT_DIR}"
 
-    log "Bootstrapping Arch Linux and KDE Plasma from config/default-packages.list..."
+    log "Bootstrapping the graphical network installer from config/netinstall-packages.list..."
     local -a packages
-    mapfile -t packages < <(sed 's/#.*//' "$ROOT_DIR/config/default-packages.list" | tr -s '[:space:]' '\n' | sed '/^$/d')
+    mapfile -t packages < <(sed 's/#.*//' "$ROOT_DIR/config/netinstall-packages.list" | tr -s '[:space:]' '\n' | sed '/^$/d')
     (("${#packages[@]}" > 0)) || die "Empty package list"
     pacstrap -C "$ROOT_DIR/config/pacman.conf" -c -G -P "$ROOTFS" "${packages[@]}"
     finish_iso
@@ -457,6 +457,12 @@ build_iso_native() {
 finish_iso() {
     mkdir -p "$ISO_DIR/live" "$ISO_DIR/boot/grub/themes" "$OUT_DIR"
     install_geminios_stack
+    install -Dm755 "$ROOT_DIR/src/installer/live-session" "$ROOTFS/usr/lib/geminios/live-session"
+    install -Dm644 "$ROOT_DIR/config/netinstall-mirrors" "$ROOTFS/etc/pacman.d/mirrorlist"
+    install -Dm644 "$ROOT_DIR/config/pacman.conf" "$ROOTFS/etc/pacman.conf"
+    sed 's/#.*//' "$ROOT_DIR/config/"{default,desktop}-packages.list |
+        tr -s '[:space:]' '\n' | sed '/^$/d' | sort -u > "$ROOTFS/usr/lib/geminios/target.list"
+    cp "$ROOTFS/usr/lib/geminios/target.list" "$ISO_DIR/live/target.list"
 
     log "Configuring default live user ('gemini' / password 'gemini'), Arch keyring, services, and Live+Plymouth initramfs..."
     arch-chroot "${ROOTFS}" /bin/bash -euo pipefail <<'CHROOT'
@@ -478,7 +484,7 @@ UNIT
 sed -i -E 's/^#(en_US|ru_RU|uk_UA)\.UTF-8/\1.UTF-8/' /etc/locale.gen
 locale-gen
 echo LANG=en_US.UTF-8 > /etc/locale.conf
-useradd -m -G wheel,audio,video,storage -s /bin/zsh gemini
+useradd -m -G wheel,audio,video,storage -s /bin/bash gemini
 mkdir -p /home/gemini/.config
 cp -f /etc/skel/.config/kxkbrc /home/gemini/.config/kxkbrc || true
 echo "gemini:gemini" | chpasswd
@@ -487,10 +493,18 @@ echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/10-wheel
 chmod 440 /etc/sudoers.d/10-wheel
 chown -R gemini:gemini /home/gemini || true
 
-systemctl enable NetworkManager.service
-systemctl enable sddm.service
-systemctl enable bluetooth.service systemd-timesyncd.service geminios-keyring.service ufw.service
-sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
+systemctl enable NetworkManager.service systemd-timesyncd.service geminios-keyring.service
+mkdir -p /etc/systemd/system/getty@tty1.service.d
+cat > /etc/systemd/system/getty@tty1.service.d/netinstall.conf <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=-/usr/bin/agetty --autologin gemini --noclear %I linux
+UNIT
+cat > /etc/profile.d/geminios-live.sh <<'PROFILE'
+if [ "$(tty)" = /dev/tty1 ] && [ "$(id -un)" = gemini ] && mountpoint -q /run/geminios/medium; then
+    exec startx /usr/lib/geminios/live-session -- :0 vt1 -nolisten tcp
+fi
+PROFILE
 
 # Configure universal Live SquashFS + Plymouth initramfs (no autodetect so ISO boots on any hardware/QEMU)
 cat > /etc/mkinitcpio.conf <<'MKCONF'
@@ -536,19 +550,22 @@ set gfxmode=auto
 terminal_output gfxterm
 set theme=/boot/grub/themes/geminios/theme.txt
 
-menuentry "Start GeminiOS ${VERSION} (Aurora)" {
+menuentry "GeminiOS ${VERSION} NetInstall (Aurora)" {
     linux /boot/vmlinuz-geminios geminios_label=${ISO_LABEL} quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0
     initrd /boot/initramfs-geminios.img
 }
 
-menuentry "Start GeminiOS ${VERSION} (Safe Graphics / Verbose)" {
+menuentry "GeminiOS ${VERSION} NetInstall (Safe Graphics / Verbose)" {
     linux /boot/vmlinuz-geminios geminios_label=${ISO_LABEL} nomodeset
     initrd /boot/initramfs-geminios.img
 }
 EOF
 
     log "Generating hybrid UEFI/BIOS bootable ISO (${OUT_DIR}/${ISO_NAME})..."
-    grub-mkrescue -o "${OUT_DIR}/${ISO_NAME}" "${ISO_DIR}" -- -volid "${ISO_LABEL}"
+    local staged="$WORK_DIR/$ISO_NAME"
+    grub-mkrescue -o "$staged" "${ISO_DIR}" -- -volid "${ISO_LABEL}"
+    python3 "$ROOT_DIR/tools/check_iso_size.py" "$staged"
+    mv "$staged" "$OUT_DIR/$ISO_NAME"
     (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
     log "Done! ISO built at ${OUT_DIR}/${ISO_NAME}"
 }

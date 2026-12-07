@@ -40,6 +40,8 @@ jobs:
       - name: Validate Shell & Hook Scripts
         run: |
           bash -n build.sh
+          bash -n tools/publish_iso.sh
+          bash -n src/installer/live-session
           bash -n src/gem/bash-completion.sh
           bash -n src/integrations/shell/geminios.bash
           bash -n src/live-initcpio/install/geminios-live

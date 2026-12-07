@@ -5,6 +5,7 @@ import hashlib
 import os
 import select
 import time
+import sys
 from pathlib import Path
 import re
 import subprocess
@@ -13,22 +14,35 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+sys.path.insert(0, str(ROOT / "tools"))
+from check_iso_size import check as check_size
+
+
 def check_iso(iso, version, directory):
+    check_size(iso)
     with iso.open("rb") as fh:
         actual = hashlib.file_digest(fh, "sha256").hexdigest()
     if actual != Path(str(iso) + ".sha256").read_text().split()[0]:
         raise ValueError("Bad ISO digest")
     members = ["boot/grub/grub.cfg", "live/filesystem.sha256", "live/packages.txt",
-               "boot/vmlinuz-geminios", "boot/initramfs-geminios.img"]
+               "boot/vmlinuz-geminios", "boot/initramfs-geminios.img", "live/target.list"]
     subprocess.run(["bsdtar", "-xf", iso, "-C", directory, *members], check=True)
     label = "GEMINIOS_" + version.replace(".", "_")
     grub = (directory / members[0]).read_text()
     if grub.count("geminios_label=" + label) != 2:
         raise ValueError("Unexpected GRUB configuration")
     packages = {line.split()[0] for line in (directory / members[2]).read_text().splitlines()}
-    required = {"kio-gdrive", "kaccounts-providers", "linux", "sddm", "firefox", "ufw", "python-pyqt6", "arch-install-scripts", "plasma-desktop"}
+    required = {"linux", "linux-firmware", "networkmanager", "wpa_supplicant", "python-pyqt6",
+                "openbox", "xorg-xinit", "xterm", "arch-install-scripts", "squashfs-tools"}
     if required - packages:
-        raise ValueError(f"Missing packages: {required - packages}")
+        raise ValueError(f"Missing installer packages: {required - packages}")
+    target = set((directory / "live/target.list").read_text().split())
+    expected = {w for group in ("default", "desktop")
+                for line in (ROOT / f"config/{group}-packages.list").read_text().splitlines()
+                for w in line.split("#")[0].split()}
+    desktop = {"kio-gdrive", "kaccounts-providers", "sddm", "plasma-desktop", "firefox", "kate", "okular"}
+    if target != expected or desktop - target or desktop & packages:
+        raise ValueError("Expected a minimal installer and a complete network desktop manifest")
     with subprocess.Popen(["bsdtar", "-xOf", iso, "live/filesystem.squashfs"], stdout=subprocess.PIPE) as proc:
         digest = hashlib.file_digest(proc.stdout, "sha256").hexdigest()
         if proc.wait() or digest != (directory / members[1]).read_text().split()[0]:
@@ -60,11 +74,11 @@ def smoke(iso, label, directory, usb=False):
                 if b"Permit User Sessions" in output and time.monotonic() >= next_probe:
                     # The serial console can still be changing hands during boot.
                     # Retry a read-only probe instead of relying on a prompt string.
-                    probe = (b"pgrep -x plasmashell && runuser -u gemini -- gemini status && "
-                             b"pgrep -u gemini -f gemini-center && "
+                    probe = (b"pgrep -u gemini -x openbox && pgrep -u gemini -f /usr/bin/gemini-installer && "
+                             b"systemctl is-active NetworkManager && test -x /usr/bin/nmtui && "
                              b"grep -q /2.x/index.json /etc/gem/gem.conf && "
-                             b"test -x /usr/bin/gemini-update && test -f /usr/share/accounts/providers/kde/google.provider && "
-                             b"test ! -f /home/gemini/.config/geminios/report-state.json && echo SMOKE_OK\n")
+                             b"cmp /usr/lib/geminios/target.list /run/geminios/medium/live/target.list && "
+                             b"test ! -e /usr/bin/plasmashell && echo SMOKE_OK\n")
                     proc.stdin.write(b"\x03")
                     proc.stdin.flush()
                     for pos in range(0, len(probe), 12):
@@ -73,7 +87,7 @@ def smoke(iso, label, directory, usb=False):
                         proc.stdin.flush()
                     next_probe = time.monotonic() + 4
                 if re.search(rb"\nSMOKE_OK\r*\n", output):
-                    print("[PASS] Plasma, user assistant and GeminiOS Center started")
+                    print("[PASS] NetInstall wizard, network tools and desktop manifest ready")
                     return
             raise RuntimeError(output[-2000:].decode(errors="replace"))
         finally:
@@ -88,7 +102,7 @@ if __name__ == "__main__":
     parser.add_argument("--usb", action="store_true", help="Boot ISO as a read-only USB stick")
     args = parser.parse_args()
     version = re.search(r'^VERSION_ID="([^"]+)"', (ROOT / "config/os-release").read_text(), re.M)[1]
-    iso = args.iso or ROOT / "out" / f"GeminiOS-{version}-x86_64.iso"
+    iso = args.iso or ROOT / "out" / f"GeminiOS-{version}-NetInstall-x86_64.iso"
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         label = check_iso(iso, version, path)
