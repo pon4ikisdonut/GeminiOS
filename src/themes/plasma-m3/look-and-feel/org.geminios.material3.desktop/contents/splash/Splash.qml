@@ -52,7 +52,7 @@ Rectangle {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Aurora   /   2.2.1"
+            text: "Aurora   /   2.2.2"
             color: "#B2C5FF"
             font.family: "Roboto"
             font.pixelSize: 14

@@ -105,7 +105,7 @@ def run_agent(goal: str, prefer: str) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="gemini", description="GeminiOS Native AI CLI")
-    parser.add_argument("prompt", nargs="*", help="Question, task, or subcommand (`status`, `set-key`, `enable-gemma`)")
+    parser.add_argument("prompt", nargs="*", help="Question, task, or subcommand (`status`, `keys`, `use-key`, `set-key`, `enable-gemma`)")
     parser.add_argument("-a", "--agent", action="store_true", help="Run in System Agent Mode for manual review")
     parser.add_argument("--local", action="store_true", help="Force local Gemma fallback backend")
     parser.add_argument("--cloud", action="store_true", help="Force Google Gemini Cloud API")
@@ -118,10 +118,30 @@ def main() -> int:
         print(json.dumps(status, indent=2))
         return int(status.get("ok") is False)
 
+    if args.prompt and args.prompt[0] in ("keys", "use-key"):
+        select = args.prompt[0] == "use-key"
+        if len(args.prompt) != (2 if select else 1):
+            parser.error("Usage: gemini keys or gemini use-key NAME")
+        payload = {"action": "select", "name": args.prompt[1]} if select else None
+        data = api_request("/v1/keys", payload)
+        if not data.get("ok"):
+            print("Cannot load or select key. Check the profile name and geminid.", file=sys.stderr)
+            return 1
+        for name in data["names"]:
+            print(("* " if name == data["active"] else "  ") + name)
+        if data["environment"]:
+            print("* GEMINI_API_KEY")
+        elif not data["active"]:
+            print("No active key.")
+        return 0
+
     if args.prompt and args.prompt[0] == "set-key":
         if len(args.prompt) > 1:
             parser.error("Run gemini set-key without arguments to keep secrets out of process listings")
         key = getpass.getpass("Enter Google Gemini API Key: ").strip()
+        if not key:
+            print("Cancelled. No changes.")
+            return 1
         res = api_request("/v1/config", {"api_key": key})
         print("API key updated." if res.get("ok") else f"Failed: {res}")
         return 0 if res.get("ok") else 1

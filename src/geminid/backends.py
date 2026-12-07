@@ -7,14 +7,14 @@ Supports official Google Gemini REST API (primary) and local Gemma via Ollama
 
 import json
 import re
-import os
+import key_store
 import urllib.error
 import urllib.request
 from typing import Dict, List, Optional, Tuple
 
 
 SYSTEM_PROMPT_DEFAULT = (
-    "You are Gemini, natively integrated into GeminiOS 2.2.1 (an Arch-based Linux distribution "
+    "You are Gemini, natively integrated into GeminiOS 2.2.2 (an Arch-based Linux distribution "
     "with KDE Plasma 6 Material Design 3, the `gem` package manager, and an optional Arch/AUR bridge). "
     "Give concise, technically accurate, directly actionable answers. "
     "When answering in terminal consoles, do not use markdown asterisk formatting (**bold**, *italic*), "
@@ -40,7 +40,7 @@ class HybridBackend:
         return self.config.get("fallback", {})
 
     def get_api_key(self) -> str:
-        return os.environ.get("GEMINI_API_KEY") or self._gemini_cfg().get("api_key", "").strip()
+        return key_store.selected(self.config)
 
     def list_models(self):
         """Explicit refresh only. Never transmit a prompt or history here."""

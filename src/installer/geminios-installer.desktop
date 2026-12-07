@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Install GeminiOS 2.2.1 (Aurora)
-Comment=Install GeminiOS 2.2.1 (Aurora) to your hard drive or SSD
+Name=Install GeminiOS 2.2.2 (Aurora)
+Comment=Install GeminiOS 2.2.2 (Aurora) to your hard drive or SSD
 Exec=/usr/bin/gemini-installer
 Icon=geminios-installer
 Terminal=false

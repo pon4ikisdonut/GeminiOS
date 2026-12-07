@@ -5,9 +5,8 @@ import json
 import os
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-import re
 import socketserver
-import tempfile
+import key_store
 import threading
 import tomllib
 
@@ -30,13 +29,11 @@ class DaemonState:
         self.backend = HybridBackend(tomllib.loads(self.text))
 
     def update_config(self, api_key=None, fallback_enabled=None, fallback_model=None):
-        if api_key is not None and (not isinstance(api_key, str) or not re.fullmatch(r"[\w.-]{0,512}", api_key, re.ASCII)):
-            raise ValueError("Invalid API key format")
         if fallback_enabled is not None and type(fallback_enabled) is not bool:
             raise ValueError("Invalid fallback setting")
         if fallback_model is not None and fallback_model not in ("auto", "gemma3:1b", "gemma3:4b", "gemma3:12b"):
             raise ValueError("Unsupported model")
-        values = {("gemini", "api_key"): api_key, ("fallback", "enabled"): fallback_enabled,
+        values = {("fallback", "enabled"): fallback_enabled,
                   ("fallback", "user_consented"): fallback_enabled, ("fallback", "model"): fallback_model}
         with self.lock:
             lines = []
@@ -50,12 +47,26 @@ class DaemonState:
             if any(v is not None for v in values.values()):
                 raise ValueError("Incomplete configuration template")
             new_text = "\n".join(lines) + "\n"
-            backend = HybridBackend(tomllib.loads(new_text))
-            self.conf_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(mode="w", dir=self.conf_path.parent, delete=False) as tmp:
-                tmp.write(new_text)
-            os.replace(tmp.name, self.conf_path)
-            self.text, self.backend = new_text, backend
+            if api_key is not None:
+                keys, active = key_store.profiles(self.backend.config)
+                if api_key == "":
+                    if active:
+                        new_text = key_store.change(new_text, "delete", active)
+                else:
+                    name = active or next(f"Ключ {n}" for n in range(1, 34) if f"Ключ {n}" not in keys)
+                    action = "replace" if active else "add"
+                    new_text = key_store.change(new_text, action, name, api_key)
+            self._commit(new_text)
+
+    def _commit(self, text):
+        backend = HybridBackend(tomllib.loads(text))
+        key_store.save(self.conf_path, text)
+        self.text, self.backend = text, backend
+
+    def manage_key(self, action, name, api_key=None):
+        with self.lock:
+            self._commit(key_store.change(self.text, action, name, api_key))
+            return key_store.summary(self.backend.config)
 
 
 def make_handler(state):
@@ -76,7 +87,7 @@ def make_handler(state):
             cfg = backend.config
             fb = cfg.get("fallback", {})
             if self.path == "/v1/health":
-                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.2.1"})
+                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.2.2"})
             elif self.path == "/v1/status":
                 self.reply(200, {
                     "cloud_configured": bool(backend.get_api_key()),
@@ -86,6 +97,8 @@ def make_handler(state):
                     "fallback_model": fb.get("model", "auto"),
                     "agent_enabled": cfg.get("agent", {}).get("enabled", False),
                 })
+            elif self.path == "/v1/keys":
+                self.reply(200, {"ok": True, **key_store.summary(cfg)})
             elif self.path == "/v1/models":
                 self.reply(200, backend.list_models())
             elif self.path == "/v1/hwcheck":
@@ -112,6 +125,8 @@ def make_handler(state):
 
         def dispatch(self, body):
             backend = state.backend
+            if self.path == "/v1/keys":
+                return self.reply(200, {"ok": True, **state.manage_key(**body)})
             if self.path == "/v1/config":
                 state.update_config(**body)
                 return self.reply(200, {"ok": True})

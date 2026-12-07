@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GeminiOS 2.2.1 NetInstall wizard."""
+"""GeminiOS 2.2.2 NetInstall wizard."""
 
 import json
 import os
@@ -72,7 +72,7 @@ class InstallWorker(QThread):
                     self.log_sig.emit(s)
             rc = proc.wait()
             if rc == 0:
-                self.done_sig.emit(True, "GeminiOS 2.2.1 has been installed successfully!")
+                self.done_sig.emit(True, "GeminiOS 2.2.2 has been installed successfully!")
             else:
                 self.done_sig.emit(False, f"Installer exited with code {rc}. Check log above.")
         except Exception as exc:
@@ -82,7 +82,7 @@ class InstallWorker(QThread):
 class GeminiInstaller(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("GeminiOS 2.2.1   /   NetInstall")
+        self.setWindowTitle("GeminiOS 2.2.2   /   NetInstall")
         self.setObjectName("window")
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint)
         self.setStyleSheet(STYLE)
@@ -95,7 +95,7 @@ class GeminiInstaller(QWidget):
         outer.setContentsMargins(22, 14, 22, 20)
         top = QHBoxLayout()
         top.addWidget(label("✦   GeminiOS", "heading"))
-        top.addWidget(label("    2.2.1    /    NETINSTALL", "eyebrow"))
+        top.addWidget(label("    2.2.2    /    NETINSTALL", "eyebrow"))
         top.addStretch()
         self.locale_combo = Choice()
         self.locale_combo.addItems(LOCALES)
@@ -140,10 +140,11 @@ class GeminiInstaller(QWidget):
         self.back_btn = self.action("back", self.go_back, "quiet")
         self.next_btn = button("", self.go_next, "primary")
         self.retry_btn = self.action("retry", self.reset_wizard)
-        self.reboot_btn = self.action("reboot", lambda: subprocess.Popen(["systemctl", "reboot"]), "primary")
+        self.finish_btn = self.action("power", self.shutdown, "primary")
+        self.reboot_btn = self.action("reboot", self.restart)
         nav.addWidget(self.back_btn)
         nav.addStretch()
-        for b in (self.retry_btn, self.reboot_btn, self.next_btn):
+        for b in (self.retry_btn, self.reboot_btn, self.finish_btn, self.next_btn):
             nav.addWidget(b)
         self.content.addLayout(nav)
         self.locale_combo.currentIndexChanged.connect(self.language_changed)
@@ -279,6 +280,7 @@ class GeminiInstaller(QWidget):
         self.api_edit = QLineEdit()
         self.api_edit.setEchoMode(QLineEdit.EchoMode.Password)
         page.addLayout(self.field("key", self.api_edit))
+        page.addWidget(self.text("keynote", wrap=True))
         self.arch_cb, self.aur_cb = QCheckBox(), QCheckBox()
         self.arch_cb.setChecked(True)
         self.aur_cb.toggled.connect(self.aur_changed)
@@ -341,6 +343,10 @@ class GeminiInstaller(QWidget):
         dialog.exec()
         return dialog.clickedButton() is yes
 
+    def restart(self):
+        if self.ask(self.tr_key("media"), "reboot"):
+            subprocess.Popen(["systemctl", "reboot"])
+
     def shutdown(self):
         if self.ask(self.tr_key("power") + "?", "power"):
             subprocess.Popen(["systemctl", "poweroff"])
@@ -398,7 +404,11 @@ class GeminiInstaller(QWidget):
         self.next_btn.setVisible(i != 3)
         self.next_btn.setEnabled(True)
         self.retry_btn.setVisible(self.failed)
-        self.reboot_btn.setVisible(self.stage == 100 and not self.failed)
+        complete = i == 3 and self.stage == 100 and not self.failed
+        self.finish_btn.setVisible(complete)
+        self.reboot_btn.setVisible(complete)
+        if complete:
+            self.heading.setText(self.tr_key("ready"))
         self.next_btn.setText(self.tr_key("go") if i == 2 else self.tr_key("next") + "   →")
         role(self.next_btn, "danger" if i == 2 else "primary")
         if i == 2:

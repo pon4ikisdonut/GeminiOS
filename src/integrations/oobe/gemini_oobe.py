@@ -18,7 +18,6 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QProgressBar,
     QPushButton,
     QStackedWidget,
@@ -33,16 +32,16 @@ MARKER_FILE = Path.home() / ".config/geminios-oobe-done"
 
 sys.path.insert(0, "/usr/lib/geminios" if Path("/usr/lib/geminios/material.py").exists()
                 else str(Path(__file__).resolve().parent.parent / "system"))
-from material import STYLE, Orbit
+from material import STYLE, Orbit, button, label
+from key_dialog import KeyDialog, active_label
 
 
 class SetupApplyWorker(QThread):
     status = pyqtSignal(str)
     done = pyqtSignal(bool)
 
-    def __init__(self, api_key: str, install_gemma: bool, enable_arch: bool, enable_aur: bool):
+    def __init__(self, install_gemma: bool, enable_arch: bool, enable_aur: bool):
         super().__init__()
-        self.api_key = api_key
         self.install_gemma = install_gemma
         self.enable_arch = enable_arch
         self.enable_aur = enable_aur
@@ -54,10 +53,6 @@ class SetupApplyWorker(QThread):
 
     def run(self):
         try:
-            if self.api_key:
-                self.status.emit("Saving Google Gemini API key...")
-                self._post("/v1/config", {"api_key": self.api_key})
-
             if self.install_gemma:
                 if not api_request("/v1/hwcheck").get("ollama_installed"):
                     self.status.emit("Installing Ollama via pacman...")
@@ -92,7 +87,7 @@ class GeminiOOBE(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Welcome to GeminiOS 2.2.1")
+        self.setWindowTitle("Welcome to GeminiOS 2.2.2")
         self.resize(790, 540)
         self.setObjectName("window")
         self.setStyleSheet(STYLE)
@@ -108,12 +103,12 @@ class GeminiOOBE(QWidget):
         # Page 0: Welcome
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Welcome to GeminiOS 2.2.1")
+        t0 = QLabel("✦ Welcome to GeminiOS 2.2.2")
         t0.setObjectName("Title")
         a0 = QLabel("Independent fan project. Not a Google product.")
         a0.setObjectName("Accent")
         b0 = QLabel(
-            "Let's configure your Gemini API key, check whether your hardware supports "
+            "Review your shared Gemini API settings, check whether your hardware supports "
             "automatic offline Gemma fallback, and optionally enable the Arch Linux & AUR bridge."
         )
         b0.setObjectName("Body")
@@ -137,10 +132,9 @@ class GeminiOOBE(QWidget):
         t1.setObjectName("Title")
         l1.addWidget(t1)
         l1.addSpacing(8)
-        self.key_input = QLineEdit()
-        self.key_input.setPlaceholderText("Paste your Google Gemini API Key (AIza...)")
-        self.key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        l1.addWidget(self.key_input)
+        self.key_status = label("", "heading", True)
+        l1.addWidget(self.key_status)
+        l1.addWidget(button("Ключи Gemini API", self.manage_keys))
         l1.addSpacing(16)
 
         hw_text = (
@@ -188,7 +182,7 @@ class GeminiOOBE(QWidget):
         # Page 3: Applying
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("Setting up GeminiOS 2.2.1...")
+        t3 = QLabel("Setting up GeminiOS 2.2.2...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Ready to apply settings.")
         self.status_lbl.setWordWrap(True)
@@ -221,8 +215,14 @@ class GeminiOOBE(QWidget):
     def _fetch_hw(self) -> dict:
         return api_request("/v1/hwcheck", timeout=5)
 
+    def manage_keys(self):
+        KeyDialog(self).exec()
+        self._refresh_nav()
+
     def _refresh_nav(self):
         idx = self.stack.currentIndex()
+        if idx == 1:
+            self.key_status.setText(active_label(api_request("/v1/keys", timeout=3)))
         self.back_btn.setVisible(idx in (1, 2))
         if idx == 2:
             self.next_btn.setText("Apply & Finish")
@@ -244,7 +244,6 @@ class GeminiOOBE(QWidget):
             self.stack.setCurrentIndex(3)
             self._refresh_nav()
             self.worker = SetupApplyWorker(
-                api_key=self.key_input.text().strip(),
                 install_gemma=self.gemma_cb.isChecked(),
                 enable_arch=self.arch_cb.isChecked(),
                 enable_aur=self.aur_cb.isChecked(),

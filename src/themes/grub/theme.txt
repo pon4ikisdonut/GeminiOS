@@ -1,4 +1,4 @@
-# GeminiOS 2.2.1 Dark Material 3 GRUB2 Theme
+# GeminiOS 2.2.2 Dark Material 3 GRUB2 Theme
 desktop-color: "#101118"
 desktop-image: "background.png"
 title-text: ""

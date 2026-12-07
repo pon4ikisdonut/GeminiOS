@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GeminiOS 2.2.1 Disk Installation Backend (`install_backend.py`)
+GeminiOS 2.2.2 Disk Installation Backend (`install_backend.py`)
 Runs as root (via pkexec from gemini_installer.py or standalone CLI) to install
 GeminiOS from the Live SquashFS onto a target block device (UEFI or BIOS).
 """
@@ -236,11 +236,14 @@ def configure_system(args, disk: str, uefi: bool):
     run(["chroot", str(TARGET), "passwd", "-l", "root"])
 
     grub_modules = "part_gpt part_msdos all_video png gfxterm video_fb"
-    grub_install_cmd = (
-        f"grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GeminiOS --modules='{grub_modules}' --recheck"
-        if uefi
-        else f"grub-install --target=i386-pc --modules='{grub_modules}' --recheck {disk}"
-    )
+    if uefi:
+        # Firmware variables may be read-only or reset between VM boots.
+        efi = f"grub-install --target=x86_64-efi --efi-directory=/boot/efi --modules='{grub_modules}' --recheck"
+        grub_install_cmd = f"""{efi} --removable --no-nvram
+test -s /boot/efi/EFI/BOOT/BOOTX64.EFI
+{efi} --bootloader-id=GeminiOS || {efi} --bootloader-id=GeminiOS --no-nvram"""
+    else:
+        grub_install_cmd = f"grub-install --target=i386-pc --modules='{grub_modules}' --recheck {disk}"
 
     # Configure bridges offline. AUR builds only start on explicit package requests.
     sys.path.insert(0, str(TARGET / "usr/lib/gem"))
@@ -266,14 +269,17 @@ def configure_system(args, disk: str, uefi: bool):
     (home_dir / ".geminios-installed").touch(mode=0o644)
 
     if args.api_key:
-        private = home_dir / ".config/geminid"
-        private.mkdir(mode=0o700, exist_ok=True)
-        keyfile = private / "geminid.conf"
+        sys.path.insert(0, "/usr/lib/geminid" if Path("/usr/lib/geminid/key_store.py").exists()
+                           else str(Path(__file__).resolve().parents[1] / "geminid"))
+        import key_store
         template = (TARGET / "etc/geminid/geminid.conf").read_text()
-        keyfile.touch(mode=0o600)
-        keyfile.write_text(template.replace('api_key = ""', f'api_key = "{args.api_key}"', 1))
-        shutil.chown(private, home_dir.stat().st_uid, home_dir.stat().st_gid)
-        shutil.chown(keyfile, home_dir.stat().st_uid, home_dir.stat().st_gid)
+        profile = key_store.change(template, "add", "Основной", args.api_key)
+        keyfile = home_dir / ".config/geminid/geminid.conf"
+        user = home_dir.stat()
+        key_store.save(keyfile, profile, owner=(user.st_uid, user.st_gid))
+        if keyfile.stat().st_uid != user.st_uid or keyfile.stat().st_mode & 0o077:
+            raise RuntimeError("Failed to protect the Gemini configuration")
+        args.api_key = ""
     subprocess.run(["chroot", str(TARGET), "chpasswd"],
                    input=f"{args.username}:{args.password}\n", text=True, check=True)
 
@@ -332,6 +338,11 @@ chmod +x /etc/grub.d/00_0_geminios_preloads
 
 {grub_install_cmd}
 grub-mkconfig -o /boot/grub/grub.cfg
+grub-script-check /boot/grub/grub.cfg
+test -s /boot/vmlinuz-linux
+test -s /boot/initramfs-linux.img
+grep -q 'vmlinuz-linux' /boot/grub/grub.cfg
+sync
 
 """
     progress(82, "Building disk initramfs & installing GRUB2 bootloader...")
@@ -393,7 +404,7 @@ def main() -> int:
     finally:
         cleanup_mounts()
 
-    progress(100, "GeminiOS 2.2.1 installation complete!")
+    progress(100, "GeminiOS 2.2.2 installation complete!")
     return 0
 
 

@@ -1,11 +1,11 @@
 [package]
 name = "gemini-cli"
-version = "2.2.1-1"
+version = "2.2.2-1"
 license = "MIT"
 arch = "x86_64"
 description = "GeminiOS CLI assistant (`gemini`, `ask`), `gemini-doctor`, and Zsh/Bash shell hooks"
 depends = ["geminid"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.1-1/gemini-cli-2.2.1-1.tar.gz"
-sha256 = "d8e7cb1bd7254d6904cec1ce747c7b7d33439be747ae7959f5ea3e222513f667"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.2.2-1/gemini-cli-2.2.2-1.tar.gz"
+sha256 = "b6d583d88a24abab1f8826ef19b9d02e26d6b831d40346ffa7db6c429414c6fe"

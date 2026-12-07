@@ -65,9 +65,33 @@ def main():
             installer.move_to(3)
             installer._on_progress(38, "raw log")
             assert "Plasma" in installer.status_lbl.text()
+            installer._on_done(True, "")
+            assert not installer.finish_btn.isHidden() and not installer.reboot_btn.isHidden()
+            assert "ISO" in installer.status_lbl.text()
             installer.reset_wizard()
 
+        import key_dialog
+        stored = {"ok": True, "active": "Основной", "names": ["Основной"]}
+        with patch.object(key_dialog, "request", return_value=stored) as manager:
+            dialog = key_dialog.KeyDialog()
+            assert "Основной" in dialog.status.text() and not dialog.secret.text()
+            dialog.name.setText("Work")
+            dialog.secret.setText("test-credential")
+            manager.return_value = {"ok": True, "active": "Work", "names": ["Основной", "Work"]}
+            dialog.add.click()
+            assert manager.call_args.args[1]["action"] == "add"
+            assert dialog.saved.currentText() == "Work" and not dialog.secret.text()
+            dialog.saved.setCurrentIndex(0)
+            assert dialog.activate.isEnabled()
+            dialog.activate.click()
+            assert manager.call_args.args[1] == {"action": "select", "name": "Основной"}
+            dialog.reject()
+
         oobe = gemini_oobe.GeminiOOBE()
+        with patch.object(gemini_oobe, "api_request", return_value=stored):
+            oobe.go_next()
+            assert "Основной" in oobe.key_status.text() and not hasattr(oobe, "key_input")
+            oobe.go_back()
         assert not oobe.gemma_cb.isChecked() and not oobe.aur_cb.isChecked()
         # 2.1.0 stored only a list of chats, without the active ID, mode or model.
         legacy = Path(home) / "legacy.json"

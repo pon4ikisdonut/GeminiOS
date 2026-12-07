@@ -43,6 +43,7 @@ else:
         str(Path(__file__).resolve().parents[1] / "system"),
     ]
 from gemini_client import request as api_request
+from key_dialog import KeyDialog
 from material import Choice, STYLE, Orbit, button, label
 
 SOCKET_NAME = f"geminios-overlay-{os.getuid()}"
@@ -449,7 +450,7 @@ class GeminiSpotlightWindow(QWidget):
         m = QMenu(self)
         for text, callback in [
             ("Обновить список моделей", self.discover),
-            ("Ключ Gemini API", self.on_set_api_key),
+            ("Ключи Gemini API", self.on_set_api_key),
             ("Настроить локальную Gemma", self.on_enable_gemma),
             ("Вставить из буфера", self.on_analyze_clipboard),
             ("Диагностика системы", self.on_run_doctor),
@@ -774,18 +775,9 @@ class GeminiSpotlightWindow(QWidget):
             self.render()
 
     def on_set_api_key(self):
-        key, ok = QInputDialog.getText(
-            self,
-            "Google Gemini API Key",
-            "Введите ваш ключ Google Gemini API (AIza...):",
-            QLineEdit.EchoMode.Password,
-        )
-        if ok and key.strip():
-            result = api_request("/v1/config", {"api_key": key.strip()}, timeout=5)
-            if result.get("ok"):
-                self.refresh_status()
-            else:
-                QMessageBox.warning(self, "Ошибка", result["response"])
+        KeyDialog(self).exec()
+        self.catalog = {}
+        self.refresh_status()
 
     def on_run_doctor(self):
         subprocess.Popen(["konsole", "--hold", "-e", "gemini-doctor"])
@@ -834,6 +826,11 @@ class GeminiSpotlightWindow(QWidget):
                 QMessageBox.warning(self, "Экспорт", str(error))
                 return
             QMessageBox.information(self, "Экспорт завершен", f"Диалог успешно сохранен в:\n{filename}")
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow() and hasattr(self, "config"):
+            self.refresh_status()
 
     def toggle_window(self):
         if self.isVisible() and not self.isMinimized() and self.isActiveWindow():

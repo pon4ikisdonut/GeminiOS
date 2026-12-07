@@ -54,6 +54,17 @@ STRINGS = {
         "Ключ Gemini API (необязательно)",
         "Ключ Gemini API (необов’язково)",
     ),
+    "keynote": (
+        "Saved for this account. Manage all GeminiOS apps’ keys in System Center → Gemini API keys.",
+        "Ключ сохранится для этой учётной записи. Управление для всех приложений GeminiOS — в Центре → Ключи Gemini API.",
+        "Ключ збережеться для цього облікового запису. Керування для всіх програм GeminiOS — у Центрі → Ключі Gemini API.",
+    ),
+    "ready": ("Installation complete", "Установка завершена", "Встановлення завершено"),
+    "media": (
+        "Boot from the installed disk. If the ISO is still attached, choose Boot installed GeminiOS from disk.",
+        "Загрузитесь с диска. Если ISO остался подключён, выберите Boot installed GeminiOS from disk.",
+        "Завантажтеся з диска. Якщо ISO досі підключено, виберіть Boot installed GeminiOS from disk.",
+    ),
     "arch": (
         "Enable Arch repositories in gem",
         "Подключить репозитории Arch в gem",
@@ -117,8 +128,8 @@ STRINGS = {
     82: ("Installing the bootloader…", "Установка загрузчика…", "Встановлення завантажувача…"),
     96: ("Finishing up…", "Завершение установки…", "Завершення встановлення…"),
     100: (
-        "All set! Restart and remove the installer drive.",
-        "Готово! Перезагрузите компьютер и извлеките флешку.",
-        "Готово! Перезавантажте комп’ютер і вийміть флешку.",
+        "Shut down and remove the USB drive or detach the ISO from the virtual DVD drive. Start from the installed disk. If the ISO stays attached, choose Boot installed GeminiOS from disk.",
+        "Выключите компьютер и извлеките флешку. В виртуальной машине отключите ISO от DVD-привода и запустите её с диска. Если ISO подключён, выберите Boot installed GeminiOS from disk.",
+        "Вимкніть комп’ютер і вийміть флешку. У віртуальній машині від’єднайте ISO від DVD-приводу та запустіть її з диска. Якщо ISO підключено, виберіть Boot installed GeminiOS from disk.",
     ),
 }

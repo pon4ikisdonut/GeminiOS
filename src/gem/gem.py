@@ -404,7 +404,7 @@ class GemPackageManager:
 
             print(f"[gem] Fetching manifest index from [{repo_name}] ({index_url})...")
             try:
-                req = urllib.request.Request(index_url, headers={"User-Agent": "GeminiOS-Gem/2.2.1"})
+                req = urllib.request.Request(index_url, headers={"User-Agent": "GeminiOS-Gem/2.2.2"})
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     pkgs = data.get("packages", {})
@@ -427,7 +427,7 @@ class GemPackageManager:
         if synced_any or not self._index_path().exists():
             payload = {
                 "repository": "geminios-merged",
-                "version": "2.2.1",
+                "version": "2.2.2",
                 "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "packages": merged_packages,
             }
@@ -467,7 +467,7 @@ class GemPackageManager:
         url = manifest_rel if str(manifest_rel).startswith("http") else f"{base_url}/{manifest_rel}"
         if not url.startswith(("https://", "file://")):
             raise ValueError("Expected HTTPS or local manifest")
-        req = urllib.request.Request(url, headers={"User-Agent": "GeminiOS-Gem/2.2.1"})
+        req = urllib.request.Request(url, headers={"User-Agent": "GeminiOS-Gem/2.2.2"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             raw = resp.read()
         return tomllib.loads(raw.decode("utf-8"))

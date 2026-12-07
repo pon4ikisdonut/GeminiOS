@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHBox
 sys.path.insert(0, "/usr/lib/geminios" if Path("/usr/lib/geminios/preferences.py").exists()
                 else str(Path(__file__).resolve().parent.parent / "system"))
 from preferences import Google, Privacy, Software
+from key_dialog import KeyDialog
 
 MARKER = Path.home() / ".config/geminios/center-autostart"
 LIVE = Path("/run/geminios/medium").is_mount()
@@ -72,7 +73,7 @@ class Center(QWidget):
         header.setContentsMargins(25, 21, 25, 22)
         header.addWidget(label("AURORA   /   " + ("LIVE" if LIVE else "PLASMA"), "eyebrow"))
         import platform
-        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.2.1"
+        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.2.2"
         header.addWidget(label("GeminiOS " + version + "  Aurora", "title"))
         self.details = label("Получаем сведения о системе…")
         header.addWidget(self.details)
@@ -108,7 +109,7 @@ class Center(QWidget):
             ("Диагностика", ["konsole", "--hold", "-e", "gemini-doctor"]),
             ("Обновления и приложения", Software),
             ("Google и Диск", Google), ("Приватность", Privacy),
-            ("Настроить Gemini", ["python3", "/usr/lib/geminios/gemini_oobe.py"]),
+            ("Ключи Gemini API", KeyDialog),
         ]
         for i, (title, cmd) in enumerate(items):
             if LIVE and i == 5:

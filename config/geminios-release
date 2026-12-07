@@ -1,7 +1,7 @@
 DISTRIB_ID=GeminiOS
-DISTRIB_RELEASE=2.2.1
+DISTRIB_RELEASE=2.2.2
 DISTRIB_CODENAME=aurora
-DISTRIB_DESCRIPTION="GeminiOS 2.2.1 (Aurora) — Powered by Linux, With Love, With Gemini"
+DISTRIB_DESCRIPTION="GeminiOS 2.2.2 (Aurora) — Powered by Linux, With Love, With Gemini"
 BASE_ARCHITECTURE=arch-x86_64
 DEFAULT_PACKAGE_MANAGER=gem
 ARCH_BRIDGE_SUPPORTED=true

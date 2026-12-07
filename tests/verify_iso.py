@@ -29,6 +29,8 @@ def check_iso(iso, version, directory):
     subprocess.run(["bsdtar", "-xf", iso, "-C", directory, *members], check=True)
     label = "GEMINIOS_" + version.replace(".", "_")
     grub = (directory / members[0]).read_text()
+    if "set default=gemini-disk" not in grub or "configfile ($gemini_root)/boot/grub/grub.cfg" not in grub:
+        raise ValueError("Missing installed-system boot option")
     if grub.count("geminios_label=" + label) != 2:
         raise ValueError("Unexpected GRUB configuration")
     packages = {line.split()[0] for line in (directory / members[2]).read_text().splitlines()}

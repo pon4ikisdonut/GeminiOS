@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GeminiOS 2.2.1 ("Aurora") — Master ISO & Package Builder
+# GeminiOS 2.2.2 ("Aurora") — Master ISO & Package Builder
 # Powered by Linux · With Love, With Gemini
 #
 # Usage:
@@ -113,6 +113,8 @@ EOF
     done
 
     # 3. `geminid` System AI Daemon + System Health Watcher
+    install -Dm644 "$ROOT_DIR/src/geminid/key_store.py" "$ROOTFS/usr/lib/geminid/key_store.py"
+    install -Dm644 "$ROOT_DIR/src/integrations/system/key_dialog.py" "$ROOTFS/usr/lib/geminios/key_dialog.py"
     install -Dm755 "${ROOT_DIR}/src/geminid/geminid.py" "${ROOTFS}/usr/lib/geminid/geminid.py"
     install -Dm644 "${ROOT_DIR}/src/geminid/backends.py" "${ROOTFS}/usr/lib/geminid/backends.py"
     install -Dm755 "${ROOT_DIR}/src/geminid/hwcheck.py" "${ROOTFS}/usr/lib/geminid/hwcheck.py"
@@ -552,7 +554,24 @@ set gfxmode=auto
 terminal_output gfxterm
 set theme=/boot/grub/themes/geminios/theme.txt
 
-menuentry "GeminiOS ${VERSION} NetInstall (Aurora)" {
+# A VM often leaves the ISO first in its boot order. Load the installed
+# system's own menu so its current kernel, root UUID and options are used.
+insmod ext2
+insmod btrfs
+insmod search_fs_file
+if search --no-floppy --file --set=gemini_root /etc/geminios-release; then
+    if [ -f (\$gemini_root)/boot/grub/grub.cfg -a -f (\$gemini_root)/boot/vmlinuz-linux -a -f (\$gemini_root)/boot/initramfs-linux.img ]; then
+        export gemini_root
+        menuentry "Boot installed GeminiOS from disk" --id gemini-disk {
+            set root=\$gemini_root
+            configfile (\$gemini_root)/boot/grub/grub.cfg
+        }
+        set default=gemini-disk
+        set timeout=8
+    fi
+fi
+
+menuentry "Install or reinstall GeminiOS ${VERSION} (NetInstall)" {
     linux /boot/vmlinuz-geminios geminios_label=${ISO_LABEL} quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0
     initrd /boot/initramfs-geminios.img
 }
