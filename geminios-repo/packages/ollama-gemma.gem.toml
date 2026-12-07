@@ -7,5 +7,5 @@ description = "Local Gemma AI fallback helper managed by geminid hardware checke
 depends = ["geminid"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/ollama-gemma-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/ollama-gemma-2.0.0.tar.gz"
 sha256 = "62c90b394a62847bc51451d69a7bd3c1b029341073dd5a59acb538e3e1e76fdb"

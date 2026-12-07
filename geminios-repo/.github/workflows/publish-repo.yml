@@ -2,7 +2,7 @@ name: Validate & Publish GeminiOS Manifest Repo
 
 on:
   push:
-    branches: [ main ]
+    branches: [ 2.x ]
     paths:
       - 'packages/*.gem.toml'
   workflow_dispatch:
@@ -40,6 +40,10 @@ jobs:
               "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "packages": pkgs,
           }
+          previous = json.loads(Path("index.json").read_text(encoding="utf-8"))
+          if all(previous.get(k) == v for k, v in index.items() if k != "updated_at"):
+              print("Index is up to date.")
+              raise SystemExit(0)
           Path("index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
           print(f"Indexed {len(pkgs)} GeminiOS package manifests.")
           PY

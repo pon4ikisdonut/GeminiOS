@@ -7,5 +7,5 @@ description = "GeminiOS Material Design 3 Dark SDDM QML login screen"
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/geminios-sddm-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/geminios-sddm-2.0.0.tar.gz"
 sha256 = "7065fc43f5313681c98fb2d1bd18a6dfcdc634334aa8301a5ebabf8dde77a640"

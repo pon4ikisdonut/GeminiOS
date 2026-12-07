@@ -7,5 +7,5 @@ description = "GeminiOS per-user AI assistant with Gemini API, automatic Gemma/O
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/geminid-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/geminid-2.0.0.tar.gz"
 sha256 = "855c5bfb3cc20bb896b1add75f0853bafb3be6fec18f838b99b7f030d3c46c60"

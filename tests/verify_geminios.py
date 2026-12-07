@@ -43,6 +43,12 @@ def check_configs_and_manifests():
         assert isinstance(data, dict) and len(data) > 0
 
     idx = json.loads((ROOT / "geminios-repo/index.json").read_text(encoding="utf-8"))
+    channel = tomllib.loads((ROOT / "src/gem/gem.conf").read_text())["repo"]["geminios-main"]
+    assert channel["repo"] == "geminios-repo"
+    assert channel["branch"] == idx["version"].split(".")[0] + ".x"
+    project = f"{channel['owner']}/{channel['repo']}"
+    assert channel["base_url"] == f"https://raw.githubusercontent.com/{project}/{channel['branch']}"
+    assert channel["index_url"] == channel["base_url"] + "/index.json"
     pkgs = idx.get("packages", {})
     assert len(pkgs) >= 8
     for name, meta in pkgs.items():
@@ -50,6 +56,9 @@ def check_configs_and_manifests():
         assert manifest_path.exists(), f"Missing manifest {manifest_path}"
         m = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
         assert m["package"]["name"] == name
+        version = m["package"]["version"]
+        assert version == meta["version"]
+        assert m["source"]["url"] == f"https://github.com/{project}/releases/download/v{version}/{name}-{version}.tar.gz"
 
     # Verify package manager protected blacklist & base package preservation
     sys.path.insert(0, str(ROOT / "src/gem"))

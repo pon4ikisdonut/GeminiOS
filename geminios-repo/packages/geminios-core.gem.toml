@@ -7,5 +7,5 @@ description = "Gem package manager, GRUB theme and system defaults"
 depends = []
 
 [source]
-url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/geminios-core-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/geminios-core-2.0.0.tar.gz"
 sha256 = "ff0aad894308618e69e685602b401a1466dc24f452f0188a0ea60906425fda32"

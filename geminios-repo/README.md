@@ -24,7 +24,13 @@
 | `geminios-sddm` | 2.0.0 | Material Design 3 Dark экран входа SDDM на QML |
 | `ollama-gemma` | 2.0.0 | Хелпер локальной модели Gemma AI через Ollama под управлением hwcheck |
 
-## Использование в GeminiOS
+## Использование в GeminiOS 2.x
+
+[Скачать девять архивов и SHA-256](https://github.com/pon4ikisdonut/geminios-repo/releases/tag/v2.0.0) · [Скачать ISO Aurora](https://github.com/pon4ikisdonut/GeminiOS/releases/tag/v2.0.0)
+
+Ветка `2.x` предназначена для Aurora. Для Spark 1.x сохранена ветка `main`. Установка этих пакетов поверх Spark не переносит настройки и системные службы. Для перехода с 1.x сохраните данные и выполните чистую установку.
+
+В первоначальном ISO 2.0.0 указан старый канал `main`. В установленной Aurora откройте `sudoedit /etc/gem/gem.conf`, найдите раздел `[repo.geminios-main]` и обновите в нём значения `branch`, `base_url` и `index_url` по образцу ниже. Сохраните файл, выполните `sudo gem update`, затем `gem system check`. Все девять компонентов уже входят в ISO.
 
 Конфигурация в `/etc/gem/gem.conf`:
 
@@ -34,9 +40,9 @@ enabled = true
 type = "github-manifest"
 owner = "pon4ikisdonut"
 repo = "geminios-repo"
-branch = "main"
-base_url = "https://raw.githubusercontent.com/pon4ikisdonut/geminios-repo/main"
-index_url = "https://raw.githubusercontent.com/pon4ikisdonut/geminios-repo/main/index.json"
+branch = "2.x"
+base_url = "https://raw.githubusercontent.com/pon4ikisdonut/geminios-repo/2.x"
+index_url = "https://raw.githubusercontent.com/pon4ikisdonut/geminios-repo/2.x/index.json"
 ```
 
 Команды управления:

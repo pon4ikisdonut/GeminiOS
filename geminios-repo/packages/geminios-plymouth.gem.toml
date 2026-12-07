@@ -7,5 +7,5 @@ description = "GeminiOS OLED Dark Plymouth boot splash (GeminiOS, powered by Lin
 depends = []
 
 [source]
-url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/geminios-plymouth-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/geminios-plymouth-2.0.0.tar.gz"
 sha256 = "0477e2353dd7febdad3f9d92f71772875c7aca6ac086a3fbf6f06b0e37ae7ca0"
