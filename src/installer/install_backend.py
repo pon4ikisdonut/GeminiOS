@@ -35,7 +35,7 @@ def partition_path(disk: str, part_num: int) -> str:
 
 
 def get_uuid(dev: str) -> str:
-    proc = subprocess.run(["blkid", "-s", "UUID", "-o", "value", dev], capture_output=True, text=True)
+    proc = subprocess.run(["blkid", "-p", "-s", "UUID", "-o", "value", dev], capture_output=True, text=True)
     if proc.returncode or not proc.stdout.strip():
         raise RuntimeError(f"No filesystem UUID on {dev}")
     return proc.stdout.strip()
@@ -66,6 +66,10 @@ def partition_and_format(disk: str, fs: str, uefi: bool):
     p2 = partition_path(disk, 2)
 
     progress(18, f"Formatting partitions ({fs})...")
+    # Erasing the GPT alone leaves signatures at the old partition offsets.
+    # Work only on the newly created partitions of the confirmed target.
+    run(["wipefs", "--all", p1, p2])
+    run(["udevadm", "settle"])
     if uefi:
         run(["mkfs.fat", "-F32", "-n", "GEMINIEFI", p1])
 
@@ -74,6 +78,11 @@ def partition_and_format(disk: str, fs: str, uefi: bool):
     else:
         run(["mkfs.ext4", "-F", "-L", "GeminiOS", p2])
 
+    # Catch a missing or ambiguous UUID before copying the desktop.
+    run(["udevadm", "settle"])
+    get_uuid(p2)
+    if uefi:
+        get_uuid(p1)
     return p1, p2
 
 

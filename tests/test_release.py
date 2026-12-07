@@ -77,6 +77,26 @@ class InstallerTests(unittest.TestCase):
             self.assertIn("UUID=ROOT  /  btrfs", text)
             self.assertIn("/swapfile", text)
 
+    def test_reinstall_removes_old_signatures_before_format(self):
+        for uefi, fs in ((True, "btrfs"), (False, "ext4")):
+            with self.subTest(uefi=uefi, fs=fs), patch.object(installer, "run") as run, \
+                    patch.object(installer, "get_uuid", return_value="fresh") as uuid:
+                disk = "/dev/nvme0n1"
+                p1, p2 = installer.partition_and_format(disk, fs, uefi)
+                commands = [call.args[0] for call in run.call_args_list]
+                clean = commands.index(["wipefs", "--all", p1, p2])
+                self.assertGreater(clean, commands.index(["partprobe", disk]))
+                self.assertTrue(all(i > clean for i, cmd in enumerate(commands)
+                                    if cmd[0].startswith("mkfs.")))
+                self.assertEqual([c.args[0] for c in uuid.call_args_list], [p2, p1] if uefi else [p2])
+
+    def test_reinstall_rejects_ambiguous_uuid(self):
+        with patch.object(installer, "run"), patch.object(installer.subprocess, "run") as probe:
+            probe.return_value.returncode = 8
+            with self.assertRaisesRegex(RuntimeError, "No filesystem UUID"):
+                installer.partition_and_format("/dev/vda", "btrfs", False)
+            self.assertIn("-p", probe.call_args.args[0])
+
     def test_no_live_privilege_policy_or_secret_arguments(self):
         gui = (ROOT / "src/installer/gemini_installer.py").read_text()
         for flag in ("--password", "--api-key"):
