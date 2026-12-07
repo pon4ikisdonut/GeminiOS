@@ -52,11 +52,17 @@ def main():
         assert gemini_overlay.CHATS_FILE.stat().st_mode & 0o777 == 0o600
 
         dashboard = center.Center()
+        from preferences import Google, Privacy, Software
+        consent, google, software = Privacy(dashboard), Google(dashboard), Software(dashboard)
+        assert not any(c.isChecked() for c in consent.checks.values())
+        assert consent.country.findData("UA") >= 0
+        consent.preview()
+        consent.disable()
         dashboard.save_preference(False)
         assert center.MARKER.read_text() == "off"
         dashboard.save_preference(True)
         assert center.MARKER.read_text() == "on"
-        for window in (installer, dashboard, oobe, chat):
+        for window in (installer, dashboard, oobe, chat, consent, google, software):
             window.show()
             app.processEvents()
             assert not window.grab().isNull()

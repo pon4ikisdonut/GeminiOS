@@ -205,7 +205,7 @@ class PackageTests(unittest.TestCase):
         repo = ROOT / "geminios-repo"
         index = json.loads((repo / "index.json").read_text())
         version = index["version"]
-        self.assertIn(f'VERSION_ID="{version}"', (ROOT / "config/os-release").read_text())
+        self.assertIn('VERSION_ID="' + version.split("-")[0] + '"', (ROOT / "config/os-release").read_text())
         self.assertEqual(set(index["packages"]), set(gem.SYSTEM_COMPONENTS))
         for name, meta in index["packages"].items():
             manifest = tomllib.loads((repo / meta["manifest"]).read_text())

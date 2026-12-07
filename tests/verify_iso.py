@@ -26,7 +26,7 @@ def check_iso(iso, version, directory):
     if grub.count("geminios_label=" + label) != 2:
         raise ValueError("Unexpected GRUB configuration")
     packages = {line.split()[0] for line in (directory / members[2]).read_text().splitlines()}
-    required = {"linux", "sddm", "firefox", "ufw", "python-pyqt6", "arch-install-scripts", "plasma-desktop"}
+    required = {"kio-gdrive", "kaccounts-providers", "linux", "sddm", "firefox", "ufw", "python-pyqt6", "arch-install-scripts", "plasma-desktop"}
     if required - packages:
         raise ValueError(f"Missing packages: {required - packages}")
     with subprocess.Popen(["bsdtar", "-xOf", iso, "live/filesystem.squashfs"], stdout=subprocess.PIPE) as proc:
@@ -61,7 +61,10 @@ def smoke(iso, label, directory, usb=False):
                     # The serial console can still be changing hands during boot.
                     # Retry a read-only probe instead of relying on a prompt string.
                     probe = (b"pgrep -x plasmashell && runuser -u gemini -- gemini status && "
-                             b"pgrep -u gemini -f gemini-center && echo SMOKE_OK\n")
+                             b"pgrep -u gemini -f gemini-center && "
+                             b"grep -q /2.x/index.json /etc/gem/gem.conf && "
+                             b"test -x /usr/bin/gemini-update && test -f /usr/share/accounts/providers/kde/google.provider && "
+                             b"test ! -f /home/gemini/.config/geminios/report-state.json && echo SMOKE_OK\n")
                     proc.stdin.write(b"\x03")
                     proc.stdin.flush()
                     for pos in range(0, len(probe), 12):
@@ -80,11 +83,12 @@ def smoke(iso, label, directory, usb=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--iso", type=Path, help="Path to a staged image")
     parser.add_argument("--boot", action="store_true", help="Also start diskless QEMU")
     parser.add_argument("--usb", action="store_true", help="Boot ISO as a read-only USB stick")
     args = parser.parse_args()
     version = re.search(r'^VERSION_ID="([^"]+)"', (ROOT / "config/os-release").read_text(), re.M)[1]
-    iso = ROOT / "out" / f"GeminiOS-{version}-x86_64.iso"
+    iso = args.iso or ROOT / "out" / f"GeminiOS-{version}-x86_64.iso"
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         label = check_iso(iso, version, path)

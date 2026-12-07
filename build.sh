@@ -20,6 +20,8 @@ ISO_DIR="${WORK_DIR}/iso"
 OUT_DIR="${ROOT_DIR}/out"
 VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "${ROOT_DIR}/config/os-release")
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+PACKAGE_VERSION="$(cat "$ROOT_DIR/config/package-version")"
+[[ ${PACKAGE_VERSION%-*} == "$VERSION" ]] || exit 1
 ISO_NAME="GeminiOS-${VERSION}-x86_64.iso"
 ISO_LABEL="GEMINIOS_${VERSION//./_}"
 
@@ -32,7 +34,7 @@ build_repo_tarballs() {
     trap 'rm -rf -- "$ROOTFS"' EXIT
     mkdir -p "$ROOTFS"/{etc,usr/lib,usr/bin,etc/xdg/autostart}
     install_geminios_stack
-    python3 "$ROOT_DIR/tools/package_release.py" "$ROOTFS" "$VERSION" "$OUT_DIR/repo-releases/$VERSION"
+    python3 "$ROOT_DIR/tools/package_release.py" "$ROOTFS" "$PACKAGE_VERSION" "$OUT_DIR/repo-releases/$PACKAGE_VERSION"
 }
 
 run_docker_build() {
@@ -100,7 +102,7 @@ EOF
         cat > "${ROOTFS}/var/lib/gem/installed/${comp}.json" <<EOF
 {
   "name": "${comp}",
-  "version": "${VERSION}",
+  "version": "${PACKAGE_VERSION}",
   "description": "GeminiOS core system component",
   "depends": [],
   "files": [],
@@ -147,6 +149,15 @@ Exec=/usr/bin/python3 /usr/lib/geminid/system_watcher.py
 OnlyShowIn=KDE;
 EOF
 
+    install -Dm755 "$ROOT_DIR/src/integrations/system/update.py" "$ROOTFS/usr/bin/gemini-update"
+    for item in os-release geminios-release package-version; do
+        install -Dm644 "$ROOT_DIR/config/$item" "$ROOTFS/usr/share/geminios/release/$item"
+    done
+    install -Dm644 "$ROOT_DIR/config/desktop-packages.list" "$ROOTFS/usr/share/geminios/desktop-packages.list"
+    for item in privacy.py preferences.py; do
+        install -Dm644 "$ROOT_DIR/src/integrations/system/$item" "$ROOTFS/usr/lib/geminios/$item"
+    done
+    install -Dm644 "$ROOT_DIR/src/integrations/system/gemini-privacy.desktop" "$ROOTFS/etc/xdg/autostart/gemini-privacy.desktop"
     install -Dm755 "$ROOT_DIR/src/integrations/center/center.py" "$ROOTFS/usr/bin/gemini-center"
     install -Dm644 "$ROOT_DIR/src/integrations/center/gemini-center.desktop" "$ROOTFS/usr/share/applications/gemini-center.desktop"
     mkdir -p "$ROOTFS/etc/xdg/autostart"
@@ -502,7 +513,8 @@ pack_iso() {
     touch "$ROOTFS/etc/machine-id"
     chroot "$ROOTFS" pacman -Q > "$ISO_DIR/live/packages.txt"
     log "Compressing Live filesystem..."
-    mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 6 -b 1M -noappend -no-progress
+    mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 17 -b 1M -noappend -no-progress \
+        -e boot/initramfs-linux.img boot/initramfs-linux-fallback.img
     (cd "$ISO_DIR/live" && sha256sum filesystem.squashfs > filesystem.sha256)
 
     log "Copying kernel, initramfs, and configuring GRUB2 dark boot menu..."

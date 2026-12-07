@@ -1,13 +1,12 @@
-# One Arch package per word. Native GeminiOS components are staged by build.sh.
-base base-devel pacman archlinux-keyring linux linux-headers linux-firmware
-amd-ucode intel-ucode systemd systemd-sysvcompat iptables mkinitcpio
+# GeminiOS Core can boot and install without a network connection.
+base pacman archlinux-keyring linux amd-ucode intel-ucode systemd systemd-sysvcompat iptables mkinitcpio
 networkmanager iwd bluez bluez-utils ufw
-pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber qt6-multimedia-ffmpeg
-sudo zsh bash bash-completion git curl wget python python-pyqt6 wl-clipboard libnotify
-wayland xorg-xwayland mesa vulkan-icd-loader vulkan-radeon vulkan-intel
-plasma-desktop plasma-workspace kwin sddm dolphin konsole kate systemsettings
-plasma-nm plasma-pa powerdevil bluedevil breeze breeze-gtk kde-gtk-config
+pipewire pipewire-pulse pipewire-alsa wireplumber
+sudo zsh bash bash-completion curl python python-pyqt6 wl-clipboard libnotify
+wayland xorg-xwayland mesa vulkan-icd-loader
+plasma-desktop plasma-workspace kwin sddm dolphin konsole systemsettings
+plasma-nm plasma-pa powerdevil bluedevil breeze
 polkit-kde-agent xdg-desktop-portal-kde xdg-user-dirs kscreen kio-extras
-firefox firefox-i18n-ru firefox-i18n-uk ark unzip 7zip okular gwenview spectacle haruna
-noto-fonts noto-fonts-emoji noto-fonts-cjk ttf-roboto ttf-jetbrains-mono inter-font ttf-dejavu ttf-liberation
+firefox noto-fonts noto-fonts-emoji ttf-dejavu inter-font ttf-jetbrains-mono
 plymouth grub efibootmgr parted dosfstools e2fsprogs btrfs-progs rsync squashfs-tools arch-install-scripts
+linux-firmware kaccounts-integration kaccounts-providers kio-gdrive

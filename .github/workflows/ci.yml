@@ -24,7 +24,7 @@ jobs:
         run: |
           bash build.sh --repo-tarballs
           git diff --exit-code -- geminios-repo
-          (cd out/repo-releases/2.0.0 && sha256sum -c SHA256SUMS.txt)
+          (cd out/repo-releases/$(cat config/package-version) && sha256sum -c SHA256SUMS.txt)
 
       - name: Run GeminiOS Verification Suite
         run: |

@@ -198,6 +198,9 @@ def configure_system(args, disk: str, uefi: bool):
         run(["rsync", "-a", f"{skel_dir}/", f"{home_dir}/"])
         run(["chroot", str(TARGET), "chown", "-R", f"{args.username}:{args.username}", f"/home/{args.username}"])
 
+    # Only the account created by this installation can opt into the installation count.
+    (home_dir / ".geminios-installed").touch(mode=0o644)
+
     if args.api_key:
         private = home_dir / ".config/geminid"
         private.mkdir(mode=0o700, exist_ok=True)

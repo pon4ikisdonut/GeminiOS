@@ -14,7 +14,8 @@ REPO = Path(__file__).resolve().parents[1] / "geminios-repo"
 # Only managed files are updated. Never redistribute Live credentials, the package
 # database, first-boot state, local user settings, or machine-specific boot files.
 PAYLOADS = {
-    "geminios-core": ["usr/lib/gem", "usr/share/bash-completion/completions/gem",
+    "geminios-core": ["usr/lib/gem", "usr/bin/gemini-update", "usr/share/geminios/release",
+                      "usr/share/geminios/desktop-packages.list", "usr/share/bash-completion/completions/gem",
                       "etc/sysctl.d", "etc/systemd/system.conf.d", "etc/systemd/user.conf.d",
                       "boot/grub/themes/geminios"],
     "geminid": ["usr/lib/geminid", "usr/lib/systemd/user/geminid.service",
@@ -22,7 +23,8 @@ PAYLOADS = {
     "gemini-cli": ["usr/bin/gemini", "usr/bin/gemini-doctor", "etc/profile.d"],
     "gemini-overlay": ["usr/bin/gemini-overlay", "usr/bin/gemini-clip", "usr/share/kio",
                        "usr/share/applications/geminios-overlay.desktop", "usr/share/applications/geminios-clip.desktop"],
-    "gemini-oobe": ["usr/lib/geminios/gemini_oobe.py", "usr/bin/gemini-center",
+    "gemini-oobe": ["usr/lib/geminios/gemini_oobe.py", "usr/lib/geminios/privacy.py",
+                    "usr/lib/geminios/preferences.py", "etc/xdg/autostart/gemini-privacy.desktop", "usr/bin/gemini-center",
                     "usr/share/applications/gemini-oobe.desktop", "usr/share/applications/gemini-center.desktop",
                     "etc/xdg/autostart/gemini-center.desktop"],
     "geminios-plasma-m3": ["usr/share/" + x for x in ("color-schemes", "plasma", "wallpapers", "konsole", "icons")],

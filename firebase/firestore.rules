@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /aurora_reports/{uid} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid &&
+               request.auth.token.firebase.sign_in_provider == 'anonymous';
+      }
+      function valid(d) {
+        return d.keys().size() > 0 &&
+          d.keys().hasOnly(['profile','installation','country','cpu','ram','gpu','errors']) &&
+          d.get('profile', true) == true && d.get('installation', true) == true &&
+          d.get('country', 'XX').matches('^[A-Z]{2}$') &&
+          d.get('cpu', 'Other').matches('^(Ryzen [3579]|Core i[3579]|Core Ultra [3579]|Xeon|EPYC|Celeron|Pentium|Athlon|Other)$') &&
+          d.get('ram', '2') in ['2','4','8','12','16','24','32','48','64','96','128','128+'] &&
+          d.get('gpu', 'Other').matches('^((NVIDIA|AMD|Intel) [a-f0-9]{4}|Virtual|Other)$') &&
+          d.get('errors', []) is list && d.get('errors', []).size() <= 6 &&
+          d.get('errors', []).hasOnly(['network','login','firewall','bluetooth','keyring','assistant']);
+      }
+      allow create, update: if owner() && valid(request.resource.data);
+      allow delete: if owner();
+    }
+  }
+}

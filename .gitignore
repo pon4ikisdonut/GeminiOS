@@ -47,3 +47,9 @@ Desktop.ini
 # Caches
 .cache/
 .pytest_cache/
+
+# Firebase local emulators
+firebase/node_modules/
+firebase/.firebase/
+firebase/*-debug.log
+firebase/firebase-debug.log

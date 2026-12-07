@@ -11,6 +11,10 @@ from PyQt6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
                              QLabel, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
+sys.path.insert(0, "/usr/lib/geminios" if Path("/usr/lib/geminios/preferences.py").exists()
+                else str(Path(__file__).resolve().parent.parent / "system"))
+from preferences import Google, Privacy, Software
+
 MARKER = Path.home() / ".config/geminios/center-autostart"
 LIVE = Path("/run/geminios/medium").is_mount()
 STYLE = """
@@ -75,16 +79,18 @@ class Center(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Центр GeminiOS")
-        self.resize(830, 600)
+        self.resize(860, 635)
         self.setStyleSheet(STYLE)
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 24, 24, 20)
-        root.setSpacing(16)
+        root.setSpacing(11)
         hero = Aurora()
         header = QVBoxLayout(hero)
         header.setContentsMargins(25, 21, 25, 22)
         header.addWidget(label("AURORA   /   " + ("LIVE" if LIVE else "PLASMA"), "eyebrow"))
-        header.addWidget(label("GeminiOS 2.0.0", "title"))
+        import platform
+        version = platform.freedesktop_os_release().get("VERSION_ID", "") if Path("/etc/geminios-release").exists() else "2.0.0"
+        header.addWidget(label("GeminiOS " + version + "  Core", "title"))
         self.details = label("Получаем сведения о системе…")
         header.addWidget(self.details)
         header.addSpacing(8)
@@ -117,11 +123,13 @@ class Center(QWidget):
             ("Параметры Plasma", ["systemsettings"]), ("Файлы", ["dolphin"]),
             ("Браузер", ["firefox"]), ("Gemini   ·   Super + G", ["gemini-overlay"]),
             ("Диагностика", ["konsole", "--hold", "-e", "gemini-doctor"]),
-            ("Обновить систему", ["konsole", "--hold", "-e", "sudo", "pacman", "-Syu"]),
+            ("Обновления и приложения", Software),
+            ("Google и Диск", Google), ("Приватность", Privacy),
+            ("Настроить Gemini", ["python3", "/usr/lib/geminios/gemini_oobe.py"]),
         ]
         for i, (title, cmd) in enumerate(items):
             if LIVE and i == 5:
-                title, cmd = "Настроить Gemini", ["python3", "/usr/lib/geminios/gemini_oobe.py"]
+                title, cmd = "Сеть", ["kcmshell6", "kcm_networkmanagement"]
             actions.addWidget(self.button(title, cmd), i // 3, i % 3)
         root.addLayout(actions)
         self.status = label("")
@@ -154,6 +162,12 @@ class Center(QWidget):
         if "--welcome" in sys.argv and not MARKER.exists():
             self.save_preference(False)
             QTimer.singleShot(1200, lambda: self.apply_wallpaper(1))
+            if not LIVE and not Path("/var/lib/gem/desktop-installed").exists():
+                QTimer.singleShot(1500, self.first_setup)
+
+    def first_setup(self):
+        if self.isVisible() and not QApplication.activeModalWidget():
+            Software(self).exec()
 
     def apply_wallpaper(self, index):
         path = self.wallpaper.itemData(index)
@@ -167,7 +181,10 @@ class Center(QWidget):
     def button(self, title, cmd):
         btn = QPushButton(title)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn.clicked.connect(lambda: self.launch(cmd))
+        if isinstance(cmd, type):
+            btn.clicked.connect(lambda: cmd(self).exec())
+        else:
+            btn.clicked.connect(lambda: self.launch(cmd))
         return btn
 
     def launch(self, cmd):

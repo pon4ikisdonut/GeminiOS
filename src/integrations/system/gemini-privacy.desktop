@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=GeminiOS optional diagnostics
+Type=Application
+Exec=/usr/bin/python3 -I /usr/lib/geminios/privacy.py
+OnlyShowIn=KDE;
+X-KDE-autostart-after=panel
