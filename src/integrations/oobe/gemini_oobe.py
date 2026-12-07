@@ -8,10 +8,8 @@ Material Design 3 Dark PyQt6 wizard:
 4. Optional Arch Linux & AUR repository bridge toggle
 """
 
-import json
 import subprocess
 import sys
-import urllib.request
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, QUrl, pyqtSignal
@@ -30,7 +28,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-GEMINID_URL = "http://127.0.0.1:11435"
+sys.path.insert(0, "/usr/lib/geminid" if Path("/usr/lib/geminid/gemini_client.py").exists()
+                else str(Path(__file__).resolve().parents[2] / "geminid"))
+from gemini_client import request as api_request
 MARKER_FILE = Path.home() / ".config/geminios-oobe-done"
 
 OOBE_QSS = """
@@ -167,14 +167,9 @@ class SetupApplyWorker(QThread):
         self.enable_aur = enable_aur
 
     def _post(self, path: str, payload: dict):
-        req = urllib.request.Request(
-            f"{GEMINID_URL}{path}",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=600) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+        result = api_request(path, payload, timeout=1800)
+        if not result.get("ok"):
+            raise RuntimeError(result.get("response", "Operation failed"))
 
     def run(self):
         try:
@@ -183,16 +178,20 @@ class SetupApplyWorker(QThread):
                 self._post("/v1/config", {"api_key": self.api_key})
 
             if self.install_gemma:
+                if not api_request("/v1/hwcheck").get("ollama_installed"):
+                    self.status.emit("Installing Ollama via pacman...")
+                    subprocess.run(["pkexec", "/usr/bin/pacman", "-Syu", "--needed", "--noconfirm", "ollama"], check=True)
+                subprocess.run(["pkexec", "/usr/bin/systemctl", "enable", "--now", "ollama.service"], check=True)
                 self.status.emit("Downloading local Gemma fallback via Ollama (this may take a few minutes)...")
                 self._post("/v1/gemma/install", {"model": "auto"})
 
             if self.enable_arch:
                 self.status.emit("Enabling Arch Linux official repository bridge...")
-                subprocess.run(["pkexec", "gem", "repo", "enable", "arch"], check=False)
+                subprocess.run(["pkexec", "gem", "repo", "enable", "arch"], check=True)
 
             if self.enable_aur:
                 self.status.emit("Enabling AUR bridge (yay)...")
-                subprocess.run(["pkexec", "gem", "repo", "enable", "aur"], check=False)
+                subprocess.run(["pkexec", "gem", "repo", "enable", "aur"], check=True)
 
             MARKER_FILE.parent.mkdir(parents=True, exist_ok=True)
             MARKER_FILE.write_text("completed\n", encoding="utf-8")
@@ -204,9 +203,15 @@ class SetupApplyWorker(QThread):
 
 
 class GeminiOOBE(QWidget):
+    def closeEvent(self, event):
+        if hasattr(self, "worker") and self.worker.isRunning():
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Welcome to GeminiOS 1.0.1")
+        self.setWindowTitle("Welcome to GeminiOS 2.0.0")
         self.resize(660, 480)
         self.setStyleSheet(OOBE_QSS)
 
@@ -221,7 +226,7 @@ class GeminiOOBE(QWidget):
         # Page 0: Welcome
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Welcome to GeminiOS 1.0.1")
+        t0 = QLabel("✦ Welcome to GeminiOS 2.0.0")
         t0.setObjectName("Title")
         a0 = QLabel("GeminiOS, powered by Linux — With Love, With Gemini")
         a0.setObjectName("Accent")
@@ -266,10 +271,10 @@ class GeminiOOBE(QWidget):
         l1.addWidget(hw_label)
 
         self.gemma_cb = QCheckBox(
-            f"Automatically download & enable local Gemma fallback ({self.hw.get('recommended_model') or 'N/A'})"
+            f"Update system packages, install Ollama and download Gemma ({self.hw.get('recommended_model') or 'N/A'})"
         )
         self.gemma_cb.setEnabled(bool(self.hw.get("capable", False)))
-        self.gemma_cb.setChecked(bool(self.hw.get("capable", False)))
+        self.gemma_cb.setChecked(False)
         l1.addWidget(self.gemma_cb)
         l1.addStretch()
         self.stack.addWidget(p1)
@@ -299,9 +304,10 @@ class GeminiOOBE(QWidget):
         # Page 3: Applying
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("Setting up GeminiOS 1.0.1...")
+        t3 = QLabel("Setting up GeminiOS 2.0.0...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Ready to apply settings.")
+        self.status_lbl.setWordWrap(True)
         self.status_lbl.setObjectName("Body")
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -335,11 +341,7 @@ class GeminiOOBE(QWidget):
         self._refresh_nav()
 
     def _fetch_hw(self) -> dict:
-        try:
-            with urllib.request.urlopen(f"{GEMINID_URL}/v1/hwcheck", timeout=4) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            return {"capable": False, "note": "geminid not running yet; configure later via `gemini enable-gemma`."}
+        return api_request("/v1/hwcheck", timeout=5)
 
     def _refresh_nav(self):
         idx = self.stack.currentIndex()
@@ -373,10 +375,11 @@ class GeminiOOBE(QWidget):
             self.worker.done.connect(self._on_finished)
             self.worker.start()
 
-    def _on_finished(self, _ok: bool):
+    def _on_finished(self, ok: bool):
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
-        self.status_lbl.setText("✦ Настройка GeminiOS успешно завершена!")
+        if ok:
+            self.status_lbl.setText("✦ Настройка GeminiOS успешно завершена!")
         self.telegram_btn.setText("Сообщество (t.me/OPG_R4duga)")
         self.telegram_btn.setVisible(True)
         self.next_btn.setText("Close")
@@ -393,12 +396,13 @@ def main() -> int:
             Path("/run/archiso").exists()
             or Path("/run/geminios-live").exists()
             or Path("/bootmnt").exists()
-            or os.environ.get("USER") == "gemini"
+            or Path("/run/geminios/medium").is_mount()
             or MARKER_FILE.exists()
         ):
             return 0
 
     app = QApplication(sys.argv)
+    app.setDesktopFileName("gemini-oobe")
     w = GeminiOOBE()
     w.show()
     return app.exec()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automated verification suite for GeminiOS 1.0 source tree."""
+"""Automated verification suite for GeminiOS 2.0.0 source tree."""
 
 import json
 import py_compile
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def check_python_syntax():
-    py_files = sorted(ROOT.rglob("*.py"))
+    py_files = sorted(p for d in ("src", "tools", "tests") for p in (ROOT / d).rglob("*.py"))
     assert len(py_files) >= 11, f"Expected >=11 Python files, found {len(py_files)}"
     for p in py_files:
         py_compile.compile(str(p), doraise=True)
@@ -25,6 +25,7 @@ def check_shell_syntax():
         ROOT / "src/gem/bash-completion.sh",
         ROOT / "src/integrations/shell/geminios.bash",
         ROOT / "src/live-initcpio/install/geminios-live",
+        ROOT / "src/live-initcpio/hooks/geminios-live",
     ]:
         if sys.platform == "win32":
             p = sh.resolve()
@@ -62,11 +63,10 @@ def check_configs_and_manifests():
     print(f"[PASS] Configs, {len(pkgs)} GitHub package manifests, and gem safety barriers valid.")
 
 
-def check_agent_hwcheck_and_panic_guard():
+def check_agent_hwcheck():
     sys.path.insert(0, str(ROOT / "src/geminid"))
     import agent
     import hwcheck
-    import panic_guard
 
     assert agent.classify_risk("ls -la") == "safe"
     assert agent.classify_risk("sudo systemctl restart NetworkManager") == "elevated"
@@ -78,30 +78,7 @@ def check_agent_hwcheck_and_panic_guard():
     hw = hwcheck.evaluate_gemma_capability()
     assert "ram_gb" in hw and "capable" in hw and "recommended_model" in hw
 
-    # Verify every forbidden phrase triggers PanicSequenceDetector
-    for phrase in panic_guard.FORBIDDEN_PHRASES:
-        det = panic_guard.PanicSequenceDetector()
-        codes = panic_guard.phrase_to_keycodes(phrase)
-        matched = None
-        for code in codes:
-            matched = det.feed(code)
-        assert matched == phrase, f"Panic detector failed to match '{phrase}'"
-
-    # Verify every praise phrase triggers praise detector
-    for phrase in panic_guard.PRAISE_PHRASES:
-        det_p = panic_guard.PanicSequenceDetector(panic_guard.PRAISE_PHRASES)
-        codes = panic_guard.phrase_to_keycodes(phrase)
-        matched = None
-        for code in codes:
-            matched = det_p.feed(code)
-        assert matched == phrase, f"Praise detector failed to match '{phrase}'"
-
-    # Verify numpad 67 triggers too
-    det_kp = panic_guard.PanicSequenceDetector()
-    det_kp.feed(panic_guard.KEY_KP6)
-    assert det_kp.feed(panic_guard.KEY_KP7) == "67"
-
-    print(f"[PASS] Agent, hardware checker, Panic Guard ({len(panic_guard.FORBIDDEN_PHRASES)} panic phrases, {len(panic_guard.PRAISE_PHRASES)} praise phrases + numpad) valid.")
+    print("[PASS] Agent planning and hardware checker valid.")
 
 
 def check_theme_assets():
@@ -125,7 +102,7 @@ def check_theme_assets():
         "src/themes/plasma-m3/wallpapers/GeminiM3Dark/contents/images/1920x1080.png",
         "src/live-initcpio/install/geminios-live",
         "src/live-initcpio/hooks/geminios-live",
-        "src/integrations/activation/activation_watermark.py",
+        "src/integrations/center/center.py",
         "src/themes/plasma-m3/icons/geminios-installer.svg",
         "src/themes/plasma-m3/icons/gemini-spotlight.svg",
         "src/themes/plasma-m3/icons/gemini-clip.svg",
@@ -141,6 +118,7 @@ if __name__ == "__main__":
     check_python_syntax()
     check_shell_syntax()
     check_configs_and_manifests()
-    check_agent_hwcheck_and_panic_guard()
+    check_agent_hwcheck()
     check_theme_assets()
-    print("\nALL GEMINIOS 1.0 VERIFICATION CHECKS PASSED.")
+    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests")], check=True)
+    print("\nALL GEMINIOS 2.0.0 VERIFICATION CHECKS PASSED.")

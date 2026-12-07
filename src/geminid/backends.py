@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Tuple
 
 
 SYSTEM_PROMPT_DEFAULT = (
-    "You are Gemini, natively integrated into GeminiOS 1.0 (an independent Linux distribution "
+    "You are Gemini, natively integrated into GeminiOS 2.0.0 (an Arch-based Linux distribution "
     "with KDE Plasma 6 Material Design 3, the `gem` package manager, and an optional Arch/AUR bridge). "
     "Give concise, technically accurate, directly actionable answers. "
     "When answering in terminal consoles, do not use markdown asterisk formatting (**bold**, *italic*), "
@@ -81,7 +81,7 @@ class HybridBackend:
                 return False, "Empty prompt and messages."
             contents = [{"role": "user", "parts": [{"text": prompt}]}]
 
-        url = f"{base}/models/{model}:generateContent?key={api_key}"
+        url = f"{base}/models/{model}:generateContent"
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
@@ -90,7 +90,7 @@ class HybridBackend:
         req = urllib.request.Request(
             url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
             method="POST",
         )
         try:
@@ -103,8 +103,7 @@ class HybridBackend:
             text = "".join(p.get("text", "") for p in parts).strip()
             return True, text
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="ignore")
-            return False, f"Gemini API HTTP {exc.code}: {body[:240]}"
+            return False, f"Gemini API HTTP {exc.code}"
         except Exception as exc:
             return False, f"Gemini API unreachable: {exc}"
 
@@ -115,7 +114,7 @@ class HybridBackend:
         messages: Optional[List[Dict]] = None,
     ) -> Tuple[bool, str]:
         fcfg = self._fallback_cfg()
-        if not fcfg.get("enabled", False):
+        if not (fcfg.get("enabled") and fcfg.get("user_consented")):
             return False, "Local Gemma fallback is disabled."
 
         ollama_url = fcfg.get("ollama_url", "http://127.0.0.1:11434").rstrip("/")
@@ -215,7 +214,5 @@ class HybridBackend:
                 "backend": "none",
                 "response": f"Cloud failed ({out}) and local Gemma fallback failed ({f_out}).",
             }
-
-        return {"ok": False, "backend": "gemini-cloud", "response": out}
 
         return {"ok": False, "backend": "gemini-cloud", "response": out}

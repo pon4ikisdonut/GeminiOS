@@ -10,6 +10,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import tempfile
 import shutil
 import subprocess
 import sys
@@ -29,6 +31,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from arch_bridge import ArchBridge
+sys.path.insert(0, str(SCRIPT_DIR.parent / "geminid"))
 
 
 DEFAULT_CONF_PATHS = [
@@ -103,6 +106,62 @@ PROTECTED_SYSTEM_PATHS = {
     "boot/vmlinuz-geminios",
     "boot/initramfs-geminios.img",
 }
+
+
+def valid_name(name):
+    return isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9@_+][a-zA-Z0-9@_+.-]*", name)
+
+
+def newer(available, installed):
+    if not installed:
+        return True
+    if shutil.which("vercmp"):
+        return int(subprocess.check_output(["vercmp", available, installed], text=True)) > 0
+    if re.fullmatch(r"\d+(?:\.\d+)*", available) and re.fullmatch(r"\d+(?:\.\d+)*", installed):
+        return tuple(map(int, available.split("."))) > tuple(map(int, installed.split(".")))
+    return False
+
+
+def safe_path(root, name):
+    path = Path(name)
+    if path.is_absolute() or ".." in path.parts or not path.parts:
+        raise ValueError(f"Unsafe package path: {name}")
+    target = root / path
+    if target.resolve() != target.absolute():
+        raise ValueError(f"Symlink in package path: {name}")
+    if any(path == Path(p) or Path(p) in path.parents for p in PROTECTED_SYSTEM_PATHS):
+        raise ValueError(f"Protected package path: {name}")
+    return target
+
+
+def unpack_archive(archive, root):
+    # Check the entire payload before replacing files. Never restore archive owners,
+    # links, special devices, setuid bits or modes of existing system directories.
+    files = []
+    with tarfile.open(archive, "r:*") as tf:
+        for member in tf:
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise ValueError(f"Unsupported archive member: {member.name}")
+            target = safe_path(root, member.name)
+            if target.exists() and not target.is_file():
+                raise ValueError(f"Not a regular file: {target}")
+            files.append((member, target))
+        if not files:
+            raise ValueError("Empty archive")
+        for member, target in files:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+                try:
+                    with tf.extractfile(member) as src:
+                        shutil.copyfileobj(src, tmp)
+                    os.fchmod(tmp.fileno(), member.mode & 0o755)
+                    tmp.flush()
+                    os.replace(tmp.name, target)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
+    return ["/" + str(target.relative_to(root)) for _, target in files]
 
 
 def require_root(action: str) -> bool:
@@ -255,7 +314,6 @@ class GemPackageManager:
         self.root_dir = Path(core.get("root_dir", "/"))
         self.verify_sha256 = bool(core.get("verify_sha256", True))
         self.ai_enabled = bool(core.get("ai_assistant", True))
-        self.geminid_url = core.get("geminid_url", "http://127.0.0.1:11435")
         self.bridge = ArchBridge(self.config)
 
     def _ensure_dirs(self) -> None:
@@ -281,6 +339,8 @@ class GemPackageManager:
             return {"packages": {}}
 
     def _installed_path(self, name: str) -> Path:
+        if not valid_name(name):
+            raise ValueError("Invalid package name")
         return self.db_dir / "installed" / f"{name}.json"
 
     def is_installed(self, name: str) -> bool:
@@ -307,18 +367,13 @@ class GemPackageManager:
     def ask_geminid(self, prompt: str) -> Optional[str]:
         if not self.ai_enabled:
             return None
+        if os.geteuid() == 0:
+            return None
         try:
-            payload = json.dumps({"prompt": prompt, "prefer": "auto"}).encode("utf-8")
-            req = urllib.request.Request(
-                f"{self.geminid_url}/v1/chat",
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                return data.get("response") if data.get("ok") else None
-        except Exception:
+            from gemini_client import request
+            result = request("/v1/chat", {"prompt": prompt}, timeout=15)
+            return result.get("response") if result.get("ok") else None
+        except ImportError:
             return None
 
     def sync(self) -> int:
@@ -329,6 +384,7 @@ class GemPackageManager:
         merged_packages: Dict[str, Dict] = dict(existing)
         repos = self.config.get("repo", {})
         synced_any = False
+        failed = False
 
         for repo_name, repo_cfg in repos.items():
             if str(repo_name).lower() in ("arch", "aur") or str(repo_cfg.get("type", "")).lower() in ("arch", "aur", "bridge"):
@@ -342,43 +398,51 @@ class GemPackageManager:
                 branch = repo_cfg.get("branch", "main")
                 if owner and rname:
                     index_url = f"https://raw.githubusercontent.com/{owner}/{rname}/{branch}/index.json"
-            if not index_url or not any(str(index_url).startswith(p) for p in ("http://", "https://", "file://")):
+            if not index_url or not str(index_url).startswith(("https://", "file://")):
+                failed = True
                 continue
 
             print(f"[gem] Fetching manifest index from [{repo_name}] ({index_url})...")
             try:
-                req = urllib.request.Request(index_url, headers={"User-Agent": "GeminiOS-Gem/1.0.1"})
+                req = urllib.request.Request(index_url, headers={"User-Agent": "GeminiOS-Gem/2.0.0"})
                 with urllib.request.urlopen(req, timeout=15) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     pkgs = data.get("packages", {})
                     base_url = repo_cfg.get("base_url") or index_url.rsplit("/", 1)[0]
                     for pname, pmeta in pkgs.items():
+                        if not valid_name(pname) or (pname in SYSTEM_COMPONENTS and repo_name != "geminios-main"):
+                            continue
+                        if pname in SYSTEM_COMPONENTS and pname in existing and newer(existing[pname]["version"], pmeta["version"]):
+                            continue
+                        pmeta["name"] = pname
                         pmeta["repo"] = repo_name
                         pmeta["base_url"] = base_url
                         merged_packages[pname] = pmeta
                     synced_any = True
                     print(f"[gem] Synchronized [{repo_name}]: {len(pkgs)} packages available.")
             except Exception as exc:
+                failed = True
                 print(f"[gem] Warning: Could not sync repo `{repo_name}`: {exc}", file=sys.stderr)
 
         if synced_any or not self._index_path().exists():
             payload = {
                 "repository": "geminios-merged",
-                "version": "1.0.1",
+                "version": "2.0.0",
                 "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "packages": merged_packages,
             }
-            self._index_path().write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+            (self.db_dir / "index.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
             print(f"[gem] Total available packages in repository index: {len(merged_packages)}")
 
         if hasattr(self.bridge, "is_arch_enabled") and self.bridge.is_arch_enabled():
             print("[gem] Synchronizing ecosystem binary repository mirrors...")
             if hasattr(self.bridge, "sync_arch"):
-                self.bridge.sync_arch()
+                if self.bridge.sync_arch():
+                    failed = True
             elif hasattr(self.bridge, "enable_arch"):
                 self.bridge.enable_arch()
 
-        return 0
+        return int(failed)
 
     def _fetch_manifest(self, pkg_meta: Dict) -> Dict:
         if "url" in pkg_meta and "version" in pkg_meta:
@@ -399,9 +463,11 @@ class GemPackageManager:
             }
 
         manifest_rel = pkg_meta.get("manifest")
-        base_url = pkg_meta.get("base_url", "")
+        base_url = pkg_meta.get("base_url") or self.config.get("repo", {}).get(pkg_meta.get("repo", "geminios-main"), {}).get("base_url", "")
         url = manifest_rel if str(manifest_rel).startswith("http") else f"{base_url}/{manifest_rel}"
-        req = urllib.request.Request(url, headers={"User-Agent": "GeminiOS-Gem/1.0.1"})
+        if not url.startswith(("https://", "file://")):
+            raise ValueError("Expected HTTPS or local manifest")
+        req = urllib.request.Request(url, headers={"User-Agent": "GeminiOS-Gem/2.0.0"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             raw = resp.read()
         return tomllib.loads(raw.decode("utf-8"))
@@ -416,80 +482,63 @@ class GemPackageManager:
     def _install_native_package(self, name: str, visited: Optional[set] = None) -> int:
         if visited is None:
             visited = set()
-        if name in visited:
-            return 0
+        if not valid_name(name) or name in visited:
+            return 1
         visited.add(name)
 
         index = self._load_index()
         pkg_meta = index.get("packages", {}).get(name)
         if not pkg_meta:
             return 2
+        if name in SYSTEM_BASE_PACKAGES:
+            return 1
 
         try:
             manifest = self._fetch_manifest(pkg_meta)
         except Exception as exc:
             print(f"[gem] Could not fetch remote manifest for `{name}`: {exc}", file=sys.stderr)
-            return 2
+            return 1
 
         pkg_section = manifest.get("package", {})
+        if pkg_section.get("name") != name or pkg_section.get("version") != pkg_meta.get("version"):
+            print(f"[gem] Manifest mismatch: {name}", file=sys.stderr)
+            return 1
+        if name in SYSTEM_COMPONENTS and pkg_meta.get("repo", "geminios-main") != "geminios-main":
+            return 1
         deps = pkg_section.get("depends", [])
         for dep in deps:
             if not self.is_installed(dep):
                 rc = self._install_native_package(dep, visited)
-                if rc != 0 and self.bridge.is_arch_enabled():
-                    self.bridge.install_arch([dep], noconfirm=True)
+                if rc == 2 and self.bridge.is_arch_enabled():
+                    rc = self.bridge.install_arch([dep])
+                if rc:
+                    return 1
 
         source = manifest.get("source", {})
         tarball_url = source.get("url")
         expected_sha = source.get("sha256", "")
         installed_files: List[str] = []
 
-        if tarball_url:
-            url_filename = tarball_url.split("/")[-1].split("?")[0]
-            archive_path = self.cache_dir / url_filename
-            print(f"[gem] Downloading `{name}` ({url_filename})...")
-            req = urllib.request.Request(tarball_url, headers={"User-Agent": "GeminiOS-Gem/1.0.1"})
-            with urllib.request.urlopen(req, timeout=30) as resp, open(archive_path, "wb") as out_f:
-                shutil.copyfileobj(resp, out_f)
-
-            if self.verify_sha256 and expected_sha and expected_sha != "SKIP":
-                actual_sha = self._sha256_file(archive_path)
-                if actual_sha != expected_sha:
-                    print(f"[gem] SHA256 mismatch for {name}: expected {expected_sha}, got {actual_sha}", file=sys.stderr)
+        if not isinstance(tarball_url, str) or not tarball_url.startswith(("https://", "file://")):
+            print("[gem] Expected an HTTPS or local package URL.", file=sys.stderr)
+            return 1
+        if self.verify_sha256 and not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha or ""):
+            print("[gem] Missing SHA256 digest.", file=sys.stderr)
+            return 1
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.cache_dir) as archive:
+                print(f"[gem] Downloading {name}...")
+                with urllib.request.urlopen(tarball_url, timeout=60) as resp:
+                    shutil.copyfileobj(resp, archive)
+                archive.flush()
+                path = Path(archive.name)
+                if self.verify_sha256 and self._sha256_file(path) != expected_sha.lower():
+                    print(f"[gem] SHA256 mismatch for {name}", file=sys.stderr)
                     return 1
-
-            print(f"[gem] Unpacking `{name}`...")
-            if str(archive_path).endswith(".zst") or shutil.which("tar"):
-                cmd = ["tar", "--warning=no-unknown-keyword", "-xf", str(archive_path), "-C", str(self.root_dir)]
-                for excl in [".PKGINFO", ".BUILDINFO", ".MTREE", ".INSTALL"]:
-                    cmd.extend(["--exclude", excl])
-                for ppath in PROTECTED_SYSTEM_PATHS:
-                    cmd.extend(["--exclude", ppath, "--exclude", f"./{ppath}"])
-                subprocess.run(cmd, check=True)
-
-                proc = subprocess.run(["tar", "-tf", str(archive_path)], capture_output=True, text=True, check=True)
-                for line in proc.stdout.splitlines():
-                    clean = line.strip().lstrip("./")
-                    if clean and not clean.endswith("/") and not clean.startswith("."):
-                        if not any(clean == p or clean.startswith(f"{p}/") for p in PROTECTED_SYSTEM_PATHS):
-                            installed_files.append("/" + clean)
-            else:
-                with tarfile.open(archive_path, "r:*") as tf:
-                    members = [
-                        m for m in tf.getmembers()
-                        if m.isfile() and not m.name.startswith(".")
-                        and not any(m.name.lstrip("./") == p or m.name.lstrip("./").startswith(f"{p}/") for p in PROTECTED_SYSTEM_PATHS)
-                    ]
-                    for m in members:
-                        installed_files.append("/" + m.name.lstrip("./"))
-                    tf.extractall(path=self.root_dir, members=members)
-
-            # Ensure critical runtime files (DNS, shells, users) were not corrupted
-            self._verify_and_heal_system()
-
-        post_install = manifest.get("hooks", {}).get("post_install")
-        if post_install:
-            subprocess.run(["/bin/bash", "-c", post_install], check=False)
+                installed_files = unpack_archive(path, self.root_dir)
+        except (OSError, ValueError, tarfile.TarError) as exc:
+            print(f"[gem] Cannot install {name}: {exc}", file=sys.stderr)
+            return 1
 
         record = {
             "name": name,
@@ -509,13 +558,16 @@ class GemPackageManager:
             return 1
         self._ensure_dirs()
         for target in targets:
+            if not valid_name(target.split(":", 1)[1] if target.startswith(("arch:", "aur:")) else target):
+                return 1
             if target.startswith("arch:"):
                 pkg = target.split(":", 1)[1]
                 if hasattr(self.bridge, "is_arch_enabled") and not self.bridge.is_arch_enabled():
                     print("[gem] Enabling upstream ecosystem bridge...")
                     self.repo_cmd("enable", "arch")
                 if hasattr(self.bridge, "install_arch"):
-                    self.bridge.install_arch([pkg], noconfirm=noconfirm)
+                    if self.bridge.install_arch([pkg], noconfirm=noconfirm):
+                        return 1
                 continue
 
             if target.startswith("aur:"):
@@ -524,12 +576,15 @@ class GemPackageManager:
                     print("[gem] Enabling community AUR repository bridge...")
                     self.repo_cmd("enable", "aur")
                 if hasattr(self.bridge, "install_aur"):
-                    self.bridge.install_aur([pkg], noconfirm=noconfirm)
+                    if self.bridge.install_aur([pkg], noconfirm=noconfirm):
+                        return 1
                 continue
 
             rc = self._install_native_package(target)
             if rc == 0:
                 continue
+            if rc != 2:
+                return rc
             if rc == 2:
                 print(f"[gem] `{target}` not found in native GEM manifests.")
                 if hasattr(self.bridge, "is_arch_enabled") and self.bridge.is_arch_enabled():
@@ -551,11 +606,14 @@ class GemPackageManager:
         if not require_root("remove"):
             return 1
         for name in targets:
+            if not valid_name(name) or name in SYSTEM_COMPONENTS or name in SYSTEM_BASE_PACKAGES:
+                print(f"[gem] Cannot remove protected or invalid package: {name}", file=sys.stderr)
+                return 1
             rec_path = self._installed_path(name)
             if rec_path.exists():
                 record = json.loads(rec_path.read_text(encoding="utf-8"))
                 for fpath in sorted(record.get("files", []), reverse=True):
-                    p = Path(fpath)
+                    p = safe_path(self.root_dir, fpath.lstrip("/"))
                     if p.exists() and p.is_file():
                         p.unlink()
                 rec_path.unlink()
@@ -584,12 +642,14 @@ class GemPackageManager:
         if hasattr(self.bridge, "is_arch_enabled") and self.bridge.is_arch_enabled():
             print(f"\n[gem] Searching upstream binary mirrors for '{query}'...")
             if hasattr(self.bridge, "search_arch"):
-                self.bridge.search_arch(query)
+                for result in self.bridge.search_arch(query)[:40]:
+                    print(f"  * {result['source']}/{result['name']} {result['version']} — {result['description']}")
 
         if hasattr(self.bridge, "is_aur_enabled") and self.bridge.is_aur_enabled():
             print(f"\n[gem] Searching AUR for '{query}'...")
             if hasattr(self.bridge, "search_aur"):
-                self.bridge.search_aur(query)
+                for result in self.bridge.search_aur(query)[:40]:
+                    print(f"  * {result['source']}/{result['name']} {result['version']} — {result['description']}")
 
         if use_ai:
             ai_ans = self.ask_geminid(f"Recommend best Linux CLI and GUI packages for: {query}")
@@ -646,11 +706,13 @@ class GemPackageManager:
 
         for comp in SYSTEM_COMPONENTS:
             inst = self.get_installed_package(comp)
-            inst_ver = inst.get("version") if inst else "1.0.1"
+            inst_ver = inst.get("version") if inst else ""
             avail = index.get(comp, {})
             avail_ver = avail.get("version", inst_ver)
 
-            if inst_ver != avail_ver:
+            if not avail:
+                status = "No manifest"
+            elif newer(avail_ver, inst_ver):
                 status = "UPDATE AVAILABLE"
             else:
                 status = "Up to date"
@@ -660,40 +722,39 @@ class GemPackageManager:
     def system_update(self, components: Optional[List[str]] = None, force: bool = False) -> int:
         if not require_root("system update"):
             return 1
-        self.sync()
+        if self.sync():
+            return 1
         index = self._load_index().get("packages", {})
         targets = components if components else SYSTEM_COMPONENTS
 
         updated = 0
         for comp in targets:
             inst = self.get_installed_package(comp)
-            inst_ver = inst.get("version") if inst else "1.0.1"
+            inst_ver = inst.get("version") if inst else ""
             avail = index.get(comp, {})
             avail_ver = avail.get("version", inst_ver)
 
-            if force or inst_ver != avail_ver or not self.is_installed(comp):
+            if not avail:
+                return 1
+            if force or newer(avail_ver, inst_ver):
                 print(f"[gem] Updating system component `{comp}` ({inst_ver} -> {avail_ver})...")
                 rc = self._install_native_package(comp)
-                if rc == 0:
-                    updated += 1
-                    # Restart services if relevant
-                    if comp == "geminid":
-                        subprocess.run(["systemctl", "daemon-reload"], check=False)
-                        subprocess.run(["systemctl", "restart", "geminid", "geminios-panic-guard"], check=False)
-                    elif comp == "geminios-plasma-m3":
-                        subprocess.run(["kbuildsycoca6"], check=False)
-
+                if rc:
+                    return rc
+                updated += 1
+                if comp == "geminid":
+                    print("[gem] Sign out and back in to restart your assistant.")
         print(f"[gem] System components update complete. {updated} component(s) updated.")
         return 0
 
     def upgrade(self, noconfirm: bool = False, system_only: bool = False) -> int:
         if not require_root("upgrade"):
             return 1
-        self.sync()
 
         # 1. Update system components
         print("[gem] Checking GeminiOS system components...")
-        self.system_update(force=False)
+        if self.system_update(force=False):
+            return 1
 
         if system_only:
             return 0
@@ -710,11 +771,13 @@ class GemPackageManager:
                     continue
                 cur_ver = data.get("version")
                 avail = index.get(name)
-                if avail and avail.get("version") != cur_ver:
+                if avail and newer(avail["version"], cur_ver):
                     print(f"[gem] Upgrading package `{name}` ({cur_ver} -> {avail.get('version')})...")
-                    self._install_native_package(name)
-            except Exception:
-                pass
+                    if self._install_native_package(name):
+                        return 1
+            except (ValueError, OSError, KeyError) as exc:
+                print(exc, file=sys.stderr)
+                return 1
 
         # 3. Update upstream binary ecosystem packages
         if hasattr(self.bridge, "is_arch_enabled") and self.bridge.is_arch_enabled():
@@ -898,49 +961,12 @@ sudo gem install example-tool
             issues.append("Arch bridge is enabled in gem.conf, but `pacman` binary is missing.")
         if self.bridge.is_aur_enabled() and not shutil.which("fakeroot"):
             issues.append("AUR bridge needs `base-devel` (`fakeroot`, `debugedit`).")
-        if self.bridge.is_aur_enabled() and not shutil.which("yay"):
-            issues.append("`yay` not installed yet (using makepkg fallback; run `sudo gem repo enable aur` to bootstrap yay-bin).")
         if not issues:
             print("[gem] Everything looks healthy.")
             return 0
         for i in issues:
             print("  !", i)
-        ai_fix = self.ask_geminid("Fix these GeminiOS `gem` package manager issues:\n" + "\n".join(issues))
-        if ai_fix:
-            print(f"\n[Gemini Doctor]\n{ai_fix}\n")
-        return 0
-
-    def _verify_and_heal_system(self) -> None:
-        """Self-healing safety net: ensure DNS, shells, and user files remain healthy."""
-        resolv_path = self.root_dir / "etc/resolv.conf"
-        try:
-            is_empty = not resolv_path.exists() or (resolv_path.is_file() and resolv_path.stat().st_size == 0)
-            if is_empty:
-                stub = self.root_dir / "run/systemd/resolve/stub-resolv.conf"
-                if stub.exists():
-                    resolv_path.unlink(missing_ok=True)
-                    try:
-                        resolv_path.symlink_to("/run/systemd/resolve/stub-resolv.conf")
-                    except Exception:
-                        resolv_path.write_text("nameserver 1.1.1.1\nnameserver 8.8.8.8\n", encoding="utf-8")
-                else:
-                    resolv_path.unlink(missing_ok=True)
-                    resolv_path.write_text("nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 2606:4700:4700::1111\n", encoding="utf-8")
-        except Exception:
-            pass
-
-        shells_path = self.root_dir / "etc/shells"
-        try:
-            if shells_path.exists():
-                content = shells_path.read_text(encoding="utf-8", errors="ignore")
-                needed = ["/bin/bash", "/bin/zsh", "/usr/bin/bash", "/usr/bin/zsh"]
-                missing = [s for s in needed if s not in content]
-                if missing:
-                    shells_path.write_text(content.rstrip() + "\n" + "\n".join(missing) + "\n", encoding="utf-8")
-            else:
-                shells_path.write_text("/bin/sh\n/bin/bash\n/bin/zsh\n/usr/bin/bash\n/usr/bin/zsh\n", encoding="utf-8")
-        except Exception:
-            pass
+        return 1
 
     def gem_env(self, args: Optional[List[str]] = None) -> int:
         """RubyGems compatibility stub for makepkg, bundler, and build scripts."""
@@ -959,27 +985,6 @@ sudo gem install example-tool
         print("  - INSTALLATION DIRECTORY: /var/lib/gem")
         print("  - GEMINIOS PACKAGE MANAGER: Active (independent native manager)")
         return 0
-
-    def activate(self, key: str = "") -> int:
-        """Activate GeminiOS Cognitive Runtime and dismiss activation watermark."""
-        token = key.strip() if key else f"GEMINIOS-PRO-{int(time.time())}"
-        try:
-            Path("/etc/geminios-activated").write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-        except Exception:
-            pass
-        user_act = Path.home() / ".config/geminios-activated"
-        try:
-            user_act.parent.mkdir(parents=True, exist_ok=True)
-            user_act.write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-        except Exception:
-            pass
-        print("✦ GeminiOS 1.0.1 (Spark) успешно активирован!")
-        print(f"  Ключ активации: {token}")
-        print("  Когнитивный рантайм: Полная лицензия Gemini Pro.")
-        print("  Водяной знак активации удалён с рабочего стола.")
-        subprocess.run(["pkill", "-f", "activation_watermark.py"], check=False)
-        return 0
-
 
 def main() -> int:
     import difflib
@@ -1001,7 +1006,7 @@ def main() -> int:
     }
     KNOWN_COMMANDS = [
         "update", "upgrade", "install", "remove", "search",
-        "info", "list", "system", "repo", "doctor", "activate", "env"
+        "info", "list", "system", "repo", "doctor", "env"
     ]
 
     # Pre-process arguments for aliases and friendly suggestions
@@ -1081,9 +1086,6 @@ def main() -> int:
 
     sub.add_parser("doctor", help="Check package manager health with Gemini AI")
 
-    p_act = sub.add_parser("activate", help="Activate GeminiOS license / cognitive runtime")
-    p_act.add_argument("key", nargs="?", default="", help="Activation key (optional)")
-
     p_env = sub.add_parser("env", help="RubyGems environment compatibility hook for makepkg")
     p_env.add_argument("env_args", nargs="*", help="Environment arguments")
 
@@ -1124,8 +1126,6 @@ def main() -> int:
             return pm.repo_cmd("init", target=args.path, source=args.name)
     if args.command == "doctor":
         return pm.doctor()
-    if args.command == "activate":
-        return pm.activate(args.key)
     if args.command == "env":
         return pm.gem_env(args.env_args)
     return 0

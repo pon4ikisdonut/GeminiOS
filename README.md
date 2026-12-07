@@ -1,4 +1,4 @@
-<h1 align="center">GeminiOS 1.0.1 ("Spark")</h1>
+<h1 align="center">GeminiOS 2.0.0 ("Aurora")</h1>
 
 <p align="center">
   <img src="src/themes/logo/geminios-logo.svg" alt="GeminiOS Logo" width="130" height="130" />
@@ -6,73 +6,78 @@
 
 <p align="center">
   <strong>GeminiOS, powered by Linux — With Love, With Gemini</strong><br>
-  <em>Независимый Linux-дистрибутив с Material Design 3, системным ИИ Gemini & Gemma, пакетным менеджером <code>gem</code> и аппаратным Panic Guard.</em>
+  <em>Дистрибутив на базе Arch Linux с KDE Plasma 6, центром управления, пакетным менеджером gem и опциональным ИИ.</em>
 </p>
 
 <p align="center">
-  <a href="https://github.com/pon4ikisdonut/GeminiOS/actions"><img src="https://img.shields.io/badge/CI-Passing-2ea44f?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Release-1.0.1_(Spark)-A8C7FA?style=for-the-badge&logo=linux&logoColor=062E6F" alt="Version 1.0.1" />
-  <img src="https://img.shields.io/badge/KDE-Plasma_6_M3-blue?style=for-the-badge&logo=kde&logoColor=white" alt="KDE Plasma 6" />
-  <img src="https://img.shields.io/badge/Kernel-Linux_7.3.5-orange?style=for-the-badge&logo=linux&logoColor=white" alt="Linux Kernel 7.3.5" />
+  <a href="https://github.com/pon4ikisdonut/GeminiOS/actions/workflows/ci.yml"><img src="https://github.com/pon4ikisdonut/GeminiOS/actions/workflows/ci.yml/badge.svg" alt="GeminiOS CI" /></a>
+  <img src="https://img.shields.io/badge/Release-2.0.0_Aurora-A8C7FA?logo=linux" alt="Version 2.0.0" />
+  <img src="https://img.shields.io/badge/KDE-Plasma_6-blue?logo=kde" alt="KDE Plasma 6" />
 </p>
 
----
+## Что нового в Aurora
 
-## ✦ Ключевые особенности GeminiOS
+- **Центр GeminiOS** открывается при первом входе. На одном экране доступны состояние памяти и диска, диагностика, обои, приложения, настройки ИИ и обновление пакетов Arch. В Live-сеансе здесь запускается установщик.
+- **Рабочий стол** включает Firefox, Dolphin, Kate, Ark, Okular, Gwenview, Spectacle и Haruna. Для сети и звука используются NetworkManager, Bluetooth и PipeWire. Включены UFW и синхронизация времени.
+- **Установщик** работает без сети, предлагает ext4 и Btrfs, UEFI и BIOS, русский, украинский и английский языки системы. Он проверяет Live-образ, наличие свободного диска и его идентификатор перед разметкой.
+- **Приватность**. ИИ работает от имени текущего пользователя через локальный Unix-сокет. Системная диагностика по умолчанию остаётся на компьютере. План агента требует ручного запуска команд. Буфер обмена открывается как черновик.
+- **Обслуживание**. Ядро получает обновления вместе с системой. В образе сохранены документация, локализации и прошивки. При первой загрузке создаётся локальная связка ключей pacman.
 
-- **Окружение рабочего стола:** **KDE Plasma 6** в стиле **Google Material Design 3 Dark / ChromeOS**:
-  - Круглые скругления окон (18px), мягкие тени и акцентный цвет `#A8C7FA`.
-  - Панель виджета `Gemini Cloud` с динамическим расширением без обрезки текста.
-  - Кастомный экран входа **SDDM** на чистом QtQuick с поддержкой переключения пользователей.
-  - Загрузочный экран **Plymouth** и тема **GRUB2** с векторным логотипом GeminiOS (Google G + Sparkle).
-  - Набор обоев высокой четкости: `GeminiM3Dark`, `GeminiChromeOS`, `GeminiOLEDMinimal`.
-- **Системный ИИ (`geminid`):**
-  - Модель **Gemini 3.5 Flash Lite** для облачных запросов, анализа пайпов и системного аудита.
-  - Автоматический офлайн-фоллбэк на локальные модели **Gemma** через Ollama (`gemma3:1b` / `4b` / `12b`) при отсутствии интернета или ключа.
-  - Интерактивный Spotlight оверлей (`Super + G`) и контекстные действия в Dolphin.
-  - Помощник терминала `wtf` для моментального объяснения упавших команд.
-  - Режим системного агента (`gemini --agent "..."`) с автоматической классификацией рисков (`SAFE`, `ELEVATED`, `DESTRUCTIVE`).
-- **Аппаратный Panic Guard (`panic_guard.py`):**
-  - Фоновый перехватчик аппаратного потока evdev на уровне ядра.
-  - Защита от деструктивных когнитивных триггеров (`67`, `six seven`, `сик севен`, `я люблю microsoft`).
-  - При срабатывании: моментальный сброс графики в текстовый режим `KD_TEXT`, вывод полноэкранного ANSI-экрана паники с `Call Trace`, мигание индикаторов клавиатуры (Caps/Scroll/Num Lock) и вызов настоящего Linux Kernel Panic через SysRq.
-- **Собственный пакетный менеджер `gem`:**
-  - Децентрализованные манифесты на GitHub в репозитории [pon4ikisdonut/geminios-repo](https://github.com/pon4ikisdonut/geminios-repo).
-  - Бесшовные мосты к официальным репозиториям Arch Linux (`core`, `extra`, `multilib`) и AUR (`yay` + `makepkg`).
-- **Быстрый графический установщик (`gemini_installer.py`):**
-  - Нативная установка на диск с поддержкой UEFI (GPT) и Legacy BIOS.
-  - Выбор файловой системы (`ext4`, `btrfs`), настройка swap и пользователей.
-  - Встроенный баннер и ссылка на чат **ОПГ «Радуга»**.
+Из сборки удалены перехват клавиатуры с принудительным kernel panic, имитация активации и правило polkit, разрешавшее произвольный запуск Python с правами root.
 
----
+## Установка
 
-## 🛠 Быстрая локальная сборка ISO
+1. Для ПК x86_64 подготовьте флешку от 4 ГиБ. Проверьте образ командой из каталога с ISO и файлом контрольной суммы.
+   ```bash
+   sha256sum -c GeminiOS-2.0.0-x86_64.iso.sha256
+   ```
+2. Запишите образ на флешку в режиме образа диска и загрузитесь в нужном режиме UEFI или BIOS. Secure Boot без самостоятельной подписи не поддерживается. При проблемах с графикой выберите Safe Graphics в меню GRUB.
+3. В Live-системе автоматически открывается Plasma. Логин и пароль — `gemini`. Доступ через `sudo` без пароля действует только в Live-сеансе. Для проверки системы без установки просто закройте центр.
+4. Сделайте резервную копию данных. **Установщик стирает весь выбранный диск.** Для установки нужно от 12 ГиБ плюс выбранный swap. Введите путь диска для подтверждения. Установка рядом с другой ОС и шифрование разделов в мастере не предусмотрены.
+5. После успешной установки отключите носитель и загрузитесь с диска. Войдите с созданным паролем. Root заблокирован, для администрирования используйте `sudo`.
 
-Для воспроизводимой сборки дистрибутива вам потребуется Docker (работает на Arch, Ubuntu, Debian, Fedora, Windows WSL2 и macOS):
+Для перехода с 1.x рекомендуется чистая установка после резервного копирования. Архивы компонентов 2.0.0 предназначены для системы 2.x. Они не переносят старые службы, правила доступа и системные настройки.
+
+## Ежедневное использование
+
+| Действие | Команда или сочетание |
+|---|---|
+| Открыть центр управления | `gemini-center` |
+| Обновить пакеты Arch и ядро | `sudo pacman -Syu` |
+| Проверить компоненты GeminiOS по локальному индексу | `gem system check` |
+| Диагностика без отправки данных | `gemini-doctor` или `gemini-doctor --json` |
+| Открыть Spotlight | Super + G |
+| Подготовить запрос из буфера обмена | Super + Shift + G |
+| Проверить настройки ИИ | `gemini status` |
+| Ввести API-ключ без записи в историю команд | `gemini set-key` |
+| Использовать только локальную модель | `gemini --local "Объясни команду lsblk"` |
+| Получить план действий | `gemini --agent "Проверь состояние сети"` |
+
+Облачные запросы отправляют текст и контекст диалога поставщику модели. Команды `gemini-doctor --ai` и `--fix` передают сводку ассистенту. Не отправляйте пароли, токены или конфиденциальные файлы. Диалоги Spotlight хранятся в `~/.local/share/geminios/chats.json`, ключ после настройки — в `~/.config/geminid/geminid.conf` с правами 0600. Проверить службу можно через `systemctl --user status geminid`.
+
+Для локальной Gemma запустите мастер «Настроить Gemini» или установите Ollama вручную. Модель загружается отдельно, для первой загрузки нужны сеть и свободное место.
 
 ```bash
-# 1. Клонируйте репозиторий
-git clone https://github.com/pon4ikisdonut/GeminiOS.git
-cd GeminiOS
-
-# 2. Запустите сборку гибридного UEFI/BIOS ISO
-./build.sh --docker
+sudo pacman -Syu ollama
+sudo systemctl enable --now ollama
+gemini enable-gemma
 ```
 
-Готовый образ появится в каталоге `out/GeminiOS-1.0.1-x86_64.iso` вместе с контрольной суммой `.sha256`.
+## Сборка и проверка
 
-### Тестирование образа в QEMU
+На Linux x86_64 с Docker и поддержкой привилегированных контейнеров выполните следующие команды из корня проекта. Зависимости Arch обновляются, поэтому версии пакетов разных сборок могут отличаться.
+
 ```bash
-./build.sh --qemu
-```
-*Данные для входа в Live-сессию:* пользователь `gemini`, пароль `gemini` (или `sudo -i` без пароля).
-
-### Сборка релизных пакетов для менеджера `gem`
-```bash
-./build.sh --repo-tarballs
+bash build.sh --repo-tarballs
+python3 tests/verify_geminios.py
+bash build.sh --docker
+python3 tests/verify_iso.py
+bash build.sh --qemu
 ```
 
----
+Путь к образу — `out/GeminiOS-2.0.0-x86_64.iso`. Рядом лежит файл `.sha256`. Внутри ISO доступны список версий `live/packages.txt` и контрольная сумма `live/filesystem.sha256`. Для проверки ISO нужны Python 3.11+ и bsdtar. Команда `python3 tests/verify_iso.py --boot` дополнительно запускает ядро образа в QEMU без сети и дисков и проверяет запуск Plasma, центра и ИИ. Для проверки подключения как USB-накопителя используйте `python3 tests/verify_iso.py --usb`. Интерфейс можно проверить командой `python3 tests/verify_ui.py` с установленным PyQt6. Загрузчик проверяйте отдельно через `bash build.sh --qemu`.
+
+Архивы девяти компонентов попадают в `out/repo-releases/2.0.0/`. Скрипт обновляет SHA-256 в манифестах. Для распространения через `gem` нужно отдельно опубликовать архивы в релизе `v2.0.0` и обновить [репозиторий манифестов](https://github.com/pon4ikisdonut/geminios-repo). Сборка ничего не публикует. Добавляйте только доверенные репозитории, поскольку пакеты устанавливаются с правами администратора.
 
 ## 🚀 Как внести свой вклад (Fork & Pull Requests)
 
@@ -92,7 +97,7 @@ cd GeminiOS
    ```bash
    python tests/verify_geminios.py
    ```
-   *Все 5 блоков проверок должны выдать `[PASS]`.*
+   *Проверьте итоговую строку и отсутствие ошибок.*
 5. **Закоммитьте изменения по стандарту Conventional Commits:**
    ```bash
    git commit -m "feat: add support for new Material 3 icon theme"
@@ -110,13 +115,13 @@ cd GeminiOS
 | Каталог / Файл | Назначение |
 |---|---|
 | `build.sh` | Главный скрипт сборки ISO, Docker-контейнера и пакетов |
-| `Dockerfile` | Окружение изолированного сборщика `geminios-builder:1.0.1` |
+| `Dockerfile` | Окружение изолированного сборщика `geminios-builder:2.0.0` |
 | `config/` | Системный брендинг, `os-release`, `geminios-release`, настройки sysctl |
 | `geminios-repo/` | Локальные манифесты репозитория `gem` (`index.json` + `*.gem.toml`) |
 | `src/gem/` | Исходный код пакетного менеджера `gem` и bash-completion |
-| `src/geminid/` | Системный демон ИИ, бэкенды Gemini/Gemma, агент и Panic Guard |
+| `src/geminid/` | Пользовательская служба ИИ, Gemini/Gemma и планировщик |
 | `src/installer/` | Графический PyQt6 установщик на диск и бэкенд разметки/установки |
-| `src/integrations/` | Первоначальная настройка OOBE, оверлей `Super+G`, плагины Dolphin, CLI |
+| `src/integrations/` | Центр управления, настройка OOBE, оверлей `Super+G`, плагины Dolphin, CLI |
 | `src/live-initcpio/` | Хуки mkinitcpio для Live-носителя (overlayfs и обнаружение метки) |
 | `src/themes/` | Оформление: KDE Plasma 6 M3 Dark, SDDM, Plymouth, GRUB2, обои |
 | `tests/` | Набор автоматических тестов верификации целостности `verify_geminios.py` |

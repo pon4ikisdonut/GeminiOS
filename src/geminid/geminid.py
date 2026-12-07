@@ -1,196 +1,178 @@
 #!/usr/bin/env python3
-"""
-GeminiOS System AI Daemon (`geminid.py`)
-Unified local HTTP API (127.0.0.1:11435) serving CLI, Shell hooks, Overlay,
-Plasma widget, Dolphin service menu, OOBE wizard, and Agent Mode.
-"""
-
+"""Per-user assistant. HTTP framing over a private Unix socket, no TCP listener."""
 import argparse
 import json
-import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import Dict
+import re
+import socketserver
+import tempfile
+import threading
+import tomllib
 
-try:
-    import tomllib
-except ImportError:
-    tomllib = None
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from agent import AGENT_SYSTEM_PROMPT, execute_step, extract_json_plan
+from agent import AGENT_SYSTEM_PROMPT, extract_json_plan
 from backends import HybridBackend
+from gemini_client import socket_path
 from hwcheck import evaluate_gemma_capability, install_ollama_and_pull_gemma
+
+DEFAULTS = Path("/etc/geminid/geminid.conf")
+MAX_BODY = 1024 * 1024
 
 
 class DaemonState:
-    def __init__(self, conf_path: Path):
+    def __init__(self, conf_path):
         self.conf_path = conf_path
-        self.config = self._load_conf()
-        self.backend = HybridBackend(self.config)
+        self.lock = threading.Lock()
+        self.install_lock = threading.Lock()
+        source = conf_path if conf_path.exists() else DEFAULTS
+        self.text = source.read_text(encoding="utf-8")
+        self.backend = HybridBackend(tomllib.loads(self.text))
 
-    def _load_conf(self) -> Dict:
-        if not self.conf_path.exists() or tomllib is None:
-            return {"daemon": {"host": "127.0.0.1", "port": 11435}, "gemini": {}, "fallback": {}, "agent": {}}
-        with self.conf_path.open("rb") as fh:
-            return tomllib.load(fh)
-
-    def reload(self) -> None:
-        self.config = self._load_conf()
-        self.backend = HybridBackend(self.config)
-
-    def update_config(self, api_key: str = None, fallback_enabled: bool = None, fallback_model: str = None) -> None:
-        text = self.conf_path.read_text(encoding="utf-8") if self.conf_path.exists() else ""
-        lines = text.splitlines()
-        section = ""
-        out = []
-        for line in lines:
-            s = line.strip()
-            if s.startswith("[") and s.endswith("]"):
-                section = s
-                out.append(line)
-                continue
-            if section == "[gemini]" and s.startswith("api_key") and api_key is not None:
-                out.append(f'api_key = "{api_key}"')
-            elif section == "[fallback]" and s.startswith("enabled") and fallback_enabled is not None:
-                out.append(f"enabled = {'true' if fallback_enabled else 'false'}")
-            elif section == "[fallback]" and s.startswith("user_consented") and fallback_enabled is not None:
-                out.append(f"user_consented = {'true' if fallback_enabled else 'false'}")
-            elif section == "[fallback]" and s.startswith("model") and fallback_model is not None:
-                out.append(f'model = "{fallback_model}"')
-            else:
-                out.append(line)
-        self.conf_path.parent.mkdir(parents=True, exist_ok=True)
-        self.conf_path.write_text("\n".join(out) + "\n", encoding="utf-8")
-        self.reload()
+    def update_config(self, api_key=None, fallback_enabled=None, fallback_model=None):
+        if api_key is not None and (not isinstance(api_key, str) or not re.fullmatch(r"[\w.-]{0,512}", api_key, re.ASCII)):
+            raise ValueError("Invalid API key format")
+        if fallback_enabled is not None and type(fallback_enabled) is not bool:
+            raise ValueError("Invalid fallback setting")
+        if fallback_model is not None and fallback_model not in ("auto", "gemma3:1b", "gemma3:4b", "gemma3:12b"):
+            raise ValueError("Unsupported model")
+        values = {("gemini", "api_key"): api_key, ("fallback", "enabled"): fallback_enabled,
+                  ("fallback", "user_consented"): fallback_enabled, ("fallback", "model"): fallback_model}
+        with self.lock:
+            lines = []
+            section = ""
+            for line in self.text.splitlines():
+                if line.strip().startswith("["):
+                    section = line.strip().strip("[]")
+                key = line.partition("=")[0].strip()
+                value = values.pop((section, key), None)
+                lines.append(line if value is None else f"{key} = {json.dumps(value)}")
+            if any(v is not None for v in values.values()):
+                raise ValueError("Incomplete configuration template")
+            new_text = "\n".join(lines) + "\n"
+            backend = HybridBackend(tomllib.loads(new_text))
+            self.conf_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode="w", dir=self.conf_path.parent, delete=False) as tmp:
+                tmp.write(new_text)
+            os.replace(tmp.name, self.conf_path)
+            self.text, self.backend = new_text, backend
 
 
-def make_handler(state: DaemonState):
-    class GeminiDHandler(BaseHTTPRequestHandler):
-        def _send_json(self, status: int, payload: Dict) -> None:
-            body = json.dumps(payload).encode("utf-8")
+def make_handler(state):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, status, payload):
+            body = json.dumps(payload).encode()
             self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
-        def _read_json(self) -> Dict:
-            length = int(self.headers.get("Content-Length", "0"))
-            raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
-
-        def log_message(self, fmt, *args):
-            return
-
         def do_GET(self):
+            backend = state.backend
+            cfg = backend.config
+            fb = cfg.get("fallback", {})
             if self.path == "/v1/health":
-                self._send_json(200, {"status": "ok", "service": "geminid", "version": "1.0.0"})
+                self.reply(200, {"status": "ok", "service": "geminid", "version": "2.0.0"})
             elif self.path == "/v1/status":
-                has_key = bool(state.backend.get_api_key())
-                fb = state.config.get("fallback", {})
-                self._send_json(200, {
-                    "cloud_configured": has_key,
-                    "cloud_model": state.config.get("gemini", {}).get("model", "gemini-3.5-flash-lite"),
-                    "fallback_enabled": bool(fb.get("enabled", False)),
+                self.reply(200, {
+                    "cloud_configured": bool(backend.get_api_key()),
+                    "cloud_model": cfg["gemini"]["model"],
+                    "fallback_enabled": bool(fb.get("enabled") and fb.get("user_consented")),
                     "fallback_model": fb.get("model", "auto"),
-                    "agent_enabled": bool(state.config.get("agent", {}).get("enabled", True)),
+                    "agent_enabled": cfg.get("agent", {}).get("enabled", False),
                 })
             elif self.path == "/v1/hwcheck":
-                self._send_json(200, evaluate_gemma_capability())
+                self.reply(200, evaluate_gemma_capability())
             else:
-                self._send_json(404, {"error": "Not found"})
+                self.send_error_json(404, "Unknown endpoint")
+
+        def send_error_json(self, code, message):
+            self.reply(code, {"ok": False, "response": message})
 
         def do_POST(self):
-            body = self._read_json()
-            if self.path == "/v1/chat":
-                prompt = body.get("prompt", "")
-                messages = body.get("messages", [])
-                prefer = body.get("prefer", "auto")
-                use_pro = bool(body.get("pro", False))
-                result = state.backend.generate(
-                    prompt=prompt,
-                    messages=messages,
-                    prefer=prefer,
-                    use_pro=use_pro,
-                )
-                self._send_json(200 if result["ok"] else 502, result)
-            elif self.path == "/v1/agent/plan":
-                goal = body.get("goal", "")
-                prefer = body.get("prefer", "auto")
-                res = state.backend.generate(
-                    prompt=f"User goal: {goal}",
-                    system_prompt=AGENT_SYSTEM_PROMPT,
-                    prefer=prefer,
-                )
-                if not res["ok"]:
-                    self._send_json(502, res)
-                    return
-                plan = extract_json_plan(res["response"])
-                self._send_json(200, {"ok": True, "backend": res["backend"], "plan": plan})
-            elif self.path == "/v1/agent/execute":
-                cmd = body.get("cmd", "")
-                if not body.get("confirmed", False):
-                    self._send_json(400, {"ok": False, "error": "Explicit user confirmation required."})
-                    return
-                audit_path = Path(state.config.get("daemon", {}).get("audit_log", "/var/log/geminid/agent-audit.log"))
-                allow_dest = bool(state.config.get("agent", {}).get("allow_destructive", False))
-                res = execute_step(cmd, audit_path, allow_destructive=allow_dest)
-                self._send_json(200, res)
-            elif self.path == "/v1/config":
-                state.update_config(
-                    api_key=body.get("api_key"),
-                    fallback_enabled=body.get("fallback_enabled"),
-                    fallback_model=body.get("fallback_model"),
-                )
-                self._send_json(200, {"ok": True})
-            elif self.path == "/v1/gemma/install":
-                res = install_ollama_and_pull_gemma(body.get("model", "auto"))
-                if res.get("ok"):
-                    state.update_config(fallback_enabled=True, fallback_model=res["model"])
-                self._send_json(200 if res.get("ok") else 500, res)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= MAX_BODY:
+                    return self.send_error_json(413, "Expected 1 byte to 1 MiB")
+                body = json.loads(self.rfile.read(length))
+                if not isinstance(body, dict):
+                    raise ValueError
+                self.dispatch(body)
+            except (ValueError, TypeError, RecursionError):
+                self.send_error_json(400, "Invalid request or configuration value")
+            except OSError:
+                self.send_error_json(500, "Local operation failed")
+
+        def dispatch(self, body):
+            backend = state.backend
+            if self.path == "/v1/config":
+                state.update_config(**body)
+                return self.reply(200, {"ok": True})
+            if self.path == "/v1/gemma/install":
+                if not state.install_lock.acquire(blocking=False):
+                    return self.send_error_json(409, "Download already in progress")
+                try:
+                    result = install_ollama_and_pull_gemma(body.get("model", "auto"))
+                    if result["ok"]:
+                        state.update_config(fallback_enabled=True, fallback_model=result["model"])
+                    return self.reply(200 if result["ok"] else 502, result)
+                finally:
+                    state.install_lock.release()
+            if self.path not in ("/v1/chat", "/v1/agent/plan"):
+                return self.send_error_json(404, "Unknown endpoint")
+            planning = self.path.endswith("/plan")
+            prompt = body.get("goal" if planning else "prompt")
+            prefer = body.get("prefer", "auto")
+            messages = body.get("messages", [])
+            if (not isinstance(prompt, str) or not prompt.strip() or prefer not in ("local", "cloud", "auto")
+                    or not isinstance(messages, list) or len(messages) > 100
+                    or any(not isinstance(m, dict) or not isinstance(m.get("content"), str)
+                           or m.get("role") not in ("user", "assistant", "model") for m in messages)):
+                raise ValueError
+            if planning:
+                agent = backend.config.get("agent", {})
+                if not agent.get("enabled"):
+                    return self.send_error_json(403, "Agent disabled")
+                result = backend.generate(prompt, system_prompt=AGENT_SYSTEM_PROMPT, prefer=prefer)
+                if result["ok"]:
+                    plan = extract_json_plan(result.pop("response"))
+                    plan["steps"] = plan["steps"][:agent.get("max_steps", 8)]
+                    result["plan"] = plan
             else:
-                self._send_json(404, {"error": "Not found"})
+                result = backend.generate(prompt, messages=messages, prefer=prefer, use_pro=body.get("pro") is True)
+            self.reply(200 if result["ok"] else 502, result)
 
-    return GeminiDHandler
+    return Handler
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="GeminiOS System AI Daemon")
-    parser.add_argument("--config", type=Path, default=Path("/etc/geminid/geminid.conf"))
+class Server(socketserver.ThreadingUnixStreamServer):
+    daemon_threads = True
+
+    def get_request(self):
+        sock, addr = super().get_request()
+        sock.settimeout(15)
+        return sock, addr
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    config_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    parser.add_argument("--config", type=Path, default=config_dir / "geminid/geminid.conf")
     args = parser.parse_args()
-
+    if os.geteuid() == 0:
+        parser.error("Run as a regular user")
+    os.umask(0o077)
     state = DaemonState(args.config)
-    dcfg = state.config.get("daemon", {})
-    host = dcfg.get("host", "127.0.0.1")
-    port = int(dcfg.get("port", 11435))
-
-    server = ThreadingHTTPServer((host, port), make_handler(state))
-    server.daemon_threads = True
-
-    def _sig_term(signum, frame):
-        try:
-            server.shutdown()
-        except Exception:
-            pass
-        sys.exit(0)
-
-    import signal
-    signal.signal(signal.SIGTERM, _sig_term)
-    signal.signal(signal.SIGINT, _sig_term)
-
-    print(f"[geminid] Listening on http://{host}:{port} ...")
-    try:
+    path = Path(socket_path())
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    with Server(str(path), make_handler(state)) as server:
         server.serve_forever()
-    except (KeyboardInterrupt, SystemExit):
-        pass
-    finally:
-        server.server_close()
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

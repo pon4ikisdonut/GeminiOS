@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
     <style type="text/css">
-      .dialog-bg { fill: #171A22; fill-opacity: 0.98; stroke: #363C4A; stroke-width: 1; }
+      .dialog-bg { fill: #171A22; fill-opacity: 0.98; stroke: none; }
     </style>
   </defs>
   <path id="topleft" class="dialog-bg" d="M 0,18 A 18,18 0 0 1 18,0 L 18,18 Z" />

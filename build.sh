@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# GeminiOS 1.0 ("Spark") — Master ISO & Package Builder
+# GeminiOS 2.0.0 ("Aurora") — Master ISO & Package Builder
 # Powered by Linux · With Love, With Gemini
 #
 # Usage:
@@ -18,40 +18,33 @@ WORK_DIR="${ROOT_DIR}/work"
 ROOTFS="${WORK_DIR}/rootfs"
 ISO_DIR="${WORK_DIR}/iso"
 OUT_DIR="${ROOT_DIR}/out"
-ISO_NAME="GeminiOS-1.0.1-x86_64.iso"
+VERSION=$(sed -n 's/^VERSION_ID="\(.*\)"/\1/p' "${ROOT_DIR}/config/os-release")
+[[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+ISO_NAME="GeminiOS-${VERSION}-x86_64.iso"
+ISO_LABEL="GEMINIOS_${VERSION//./_}"
 
 log()  { printf "\033[1;34m[GeminiOS]\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[GeminiOS]\033[0m %s\n" "$*" >&2; }
 die()  { printf "\033[1;31m[GeminiOS ERROR]\033[0m %s\n" "$*" >&2; exit 1; }
 
 build_repo_tarballs() {
-    log "Building release tarballs for GitHub manifest repo (geminios-repo/)..."
-    mkdir -p "${OUT_DIR}/repo-releases"
-    mkdir -p "${ROOT_DIR}/src/ollama-gemma/usr/share/geminios"
-    echo "GeminiOS Ollama Gemma Local AI Fallback Package" > "${ROOT_DIR}/src/ollama-gemma/usr/share/geminios/ollama-gemma.info"
-    tar -czf "${OUT_DIR}/repo-releases/geminios-core-1.0.0.tar.gz" -C "${ROOT_DIR}" config
-    tar -czf "${OUT_DIR}/repo-releases/geminid-1.0.0.tar.gz" -C "${ROOT_DIR}/src" geminid
-    tar -czf "${OUT_DIR}/repo-releases/gemini-cli-1.0.0.tar.gz" -C "${ROOT_DIR}/src/integrations" cli shell
-    tar -czf "${OUT_DIR}/repo-releases/gemini-overlay-1.0.0.tar.gz" -C "${ROOT_DIR}/src/integrations" overlay dolphin clipboard
-    tar -czf "${OUT_DIR}/repo-releases/gemini-oobe-1.0.0.tar.gz" -C "${ROOT_DIR}/src/integrations" oobe
-    tar -czf "${OUT_DIR}/repo-releases/geminios-plasma-m3-1.0.0.tar.gz" -C "${ROOT_DIR}/src/themes" plasma-m3
-    tar -czf "${OUT_DIR}/repo-releases/geminios-plymouth-1.0.0.tar.gz" -C "${ROOT_DIR}/src/themes" plymouth
-    tar -czf "${OUT_DIR}/repo-releases/geminios-sddm-1.0.0.tar.gz" -C "${ROOT_DIR}/src/themes" sddm
-    tar -czf "${OUT_DIR}/repo-releases/ollama-gemma-1.0.0.tar.gz" -C "${ROOT_DIR}/src/ollama-gemma" usr
-    (cd "${OUT_DIR}/repo-releases" && sha256sum *.tar.gz > SHA256SUMS.txt)
-    log "Release tarballs ready in ${OUT_DIR}/repo-releases/ (upload to GitHub Releases v1.0.0)."
+    ROOTFS="$(mktemp -d)"
+    trap 'rm -rf -- "$ROOTFS"' EXIT
+    mkdir -p "$ROOTFS"/{etc,usr/lib,usr/bin,etc/xdg/autostart}
+    install_geminios_stack
+    python3 "$ROOT_DIR/tools/package_release.py" "$ROOTFS" "$VERSION" "$OUT_DIR/repo-releases/$VERSION"
 }
 
 run_docker_build() {
     command -v docker >/dev/null 2>&1 || die "Docker is not installed."
     log "Building GeminiOS builder image..."
-    docker build -t geminios-builder:1.0.1 "${ROOT_DIR}"
+    docker build -t "geminios-builder:${VERSION}" "${ROOT_DIR}"
     mkdir -p "${OUT_DIR}"
     log "Running privileged ISO build inside container..."
     docker run --rm --privileged \
         -v "${OUT_DIR}:/workspace/out" \
         -v geminios-pacman-cache:/var/cache/pacman/pkg \
-        geminios-builder:1.0.1 --in-docker
+        "geminios-builder:${VERSION}" --in-docker
     log "ISO build complete: ${OUT_DIR}/${ISO_NAME}"
 }
 
@@ -73,21 +66,21 @@ run_qemu_test() {
 }
 
 install_geminios_stack() {
-    log "Installing GeminiOS independent core, package manager, AI daemon, Panic Guard, and Material 3 Plasma 6 stack into rootfs..."
+    log "Installing GeminiOS core, package manager, personal AI assistant and Plasma desktop into rootfs..."
 
-    # 1. Core OS identity & sysctl (ensure zero Arch branding / identification)
+    # 1. Core OS identity and sysctl
     rm -f "${ROOTFS}/etc/arch-release" "${ROOTFS}/etc/arch-release.pacnew"
     install -Dm644 "${ROOT_DIR}/config/os-release" "${ROOTFS}/etc/os-release"
-    ln -sf /etc/os-release "${ROOTFS}/usr/lib/os-release"
+    install -Dm644 "${ROOT_DIR}/config/os-release" "${ROOTFS}/usr/lib/os-release"
     install -Dm644 "${ROOT_DIR}/config/geminios-release" "${ROOTFS}/etc/geminios-release"
-    echo "GeminiOS 1.0.1 (Spark) \r (\l)" > "${ROOTFS}/etc/issue"
-    echo "GeminiOS 1.0.1 (Spark)" > "${ROOTFS}/etc/issue.net"
-    echo "GeminiOS 1.0.1 (Spark)" > "${ROOTFS}/etc/motd"
-    cat > "${ROOTFS}/etc/lsb-release" <<'EOF'
+    echo "GeminiOS ${VERSION} (Aurora) \r (\l)" > "${ROOTFS}/etc/issue"
+    echo "GeminiOS ${VERSION} (Aurora)" > "${ROOTFS}/etc/issue.net"
+    echo "GeminiOS ${VERSION} (Aurora)" > "${ROOTFS}/etc/motd"
+    cat > "${ROOTFS}/etc/lsb-release" <<EOF
 DISTRIB_ID=GeminiOS
-DISTRIB_RELEASE=1.0.1
-DISTRIB_CODENAME=spark
-DISTRIB_DESCRIPTION="GeminiOS 1.0.1 (Spark)"
+DISTRIB_RELEASE=${VERSION}
+DISTRIB_CODENAME=aurora
+DISTRIB_DESCRIPTION="GeminiOS ${VERSION} (Aurora)"
 EOF
     install -Dm644 "${ROOT_DIR}/config/sysctl.d/99-geminios.conf" "${ROOTFS}/etc/sysctl.d/99-geminios.conf"
     echo "geminios" > "${ROOTFS}/etc/hostname"
@@ -106,8 +99,8 @@ EOF
     for comp in gemini-cli gemini-oobe gemini-overlay geminid geminios-core geminios-plasma-m3 geminios-plymouth geminios-sddm ollama-gemma; do
         cat > "${ROOTFS}/var/lib/gem/installed/${comp}.json" <<EOF
 {
-  "name": "\${comp}",
-  "version": "1.0.1",
+  "name": "${comp}",
+  "version": "${VERSION}",
   "description": "GeminiOS core system component",
   "depends": [],
   "files": [],
@@ -117,19 +110,19 @@ EOF
 EOF
     done
 
-    # 3. `geminid` System AI Daemon + Panic Guard + System Health Watcher
+    # 3. `geminid` System AI Daemon + System Health Watcher
     install -Dm755 "${ROOT_DIR}/src/geminid/geminid.py" "${ROOTFS}/usr/lib/geminid/geminid.py"
     install -Dm644 "${ROOT_DIR}/src/geminid/backends.py" "${ROOTFS}/usr/lib/geminid/backends.py"
     install -Dm755 "${ROOT_DIR}/src/geminid/hwcheck.py" "${ROOTFS}/usr/lib/geminid/hwcheck.py"
     install -Dm644 "${ROOT_DIR}/src/geminid/agent.py" "${ROOTFS}/usr/lib/geminid/agent.py"
-    install -Dm755 "${ROOT_DIR}/src/geminid/panic_guard.py" "${ROOTFS}/usr/lib/geminid/panic_guard.py"
+    install -Dm644 "${ROOT_DIR}/src/geminid/gemini_client.py" "${ROOTFS}/usr/lib/geminid/gemini_client.py"
     install -Dm755 "${ROOT_DIR}/src/geminid/system_watcher.py" "${ROOTFS}/usr/lib/geminid/system_watcher.py"
     install -Dm644 "${ROOT_DIR}/src/geminid/geminid.conf" "${ROOTFS}/etc/geminid/geminid.conf"
-    install -Dm644 "${ROOT_DIR}/src/geminid/geminid.service" "${ROOTFS}/etc/systemd/system/geminid.service"
-    install -Dm644 "${ROOT_DIR}/src/geminid/geminios-panic-guard.service" "${ROOTFS}/etc/systemd/system/geminios-panic-guard.service"
-    mkdir -p "${ROOTFS}/etc/systemd/system/multi-user.target.wants"
-    ln -sf /etc/systemd/system/geminid.service "${ROOTFS}/etc/systemd/system/multi-user.target.wants/geminid.service"
-    ln -sf /etc/systemd/system/geminios-panic-guard.service "${ROOTFS}/etc/systemd/system/multi-user.target.wants/geminios-panic-guard.service"
+    mkdir -p "$ROOTFS/etc/systemd/system"
+    install -Dm644 "$ROOT_DIR/src/geminid/geminid.service" "$ROOTFS/usr/lib/systemd/user/geminid.service"
+    mkdir -p "$ROOTFS/etc/systemd/user/default.target.wants"
+    ln -sf /usr/lib/systemd/user/geminid.service "$ROOTFS/etc/systemd/user/default.target.wants/geminid.service"
+    install -Dm644 "$ROOT_DIR/src/ollama-gemma/usr/share/geminios/ollama-gemma.info" "$ROOTFS/usr/share/geminios/ollama-gemma.info"
 
     # 4. OS Integrations: CLI, Doctor, Shell hooks, Overlay (Super+G), Clipboard AI (Super+Shift+G), OOBE, Dolphin menu
     install -Dm755 "${ROOT_DIR}/src/integrations/cli/gemini_cli.py" "${ROOTFS}/usr/bin/gemini"
@@ -141,7 +134,7 @@ EOF
     install -Dm755 "${ROOT_DIR}/src/integrations/clipboard/gemini_clip.py" "${ROOTFS}/usr/bin/gemini-clip"
     install -Dm755 "${ROOT_DIR}/src/integrations/oobe/gemini_oobe.py" "${ROOTFS}/usr/lib/geminios/gemini_oobe.py"
     install -Dm644 "${ROOT_DIR}/src/integrations/oobe/gemini-oobe.desktop" "${ROOTFS}/usr/share/applications/gemini-oobe.desktop"
-    rm -f "${ROOTFS}/etc/xdg/autostart/gemini-oobe.desktop"
+    mkdir -p "${ROOTFS}/etc/xdg/autostart"
     install -Dm644 "${ROOT_DIR}/src/integrations/dolphin/gemini-dolphin.desktop" \
         "${ROOTFS}/usr/share/kio/servicemenus/gemini-dolphin.desktop"
 
@@ -154,17 +147,10 @@ Exec=/usr/bin/python3 /usr/lib/geminid/system_watcher.py
 OnlyShowIn=KDE;
 EOF
 
-    # Activation watermark ("Ваш Linux не активирован") overlay
-    install -Dm755 "${ROOT_DIR}/src/integrations/activation/activation_watermark.py" \
-        "${ROOTFS}/usr/lib/geminios/activation_watermark.py"
-    cat > "${ROOTFS}/etc/xdg/autostart/geminios-activation.desktop" <<'EOF'
-[Desktop Entry]
-Type=Application
-Name=GeminiOS Activation Watermark
-Comment=Transparent desktop watermark for non-activated systems
-Exec=/usr/bin/python3 /usr/lib/geminios/activation_watermark.py
-OnlyShowIn=KDE;
-EOF
+    install -Dm755 "$ROOT_DIR/src/integrations/center/center.py" "$ROOTFS/usr/bin/gemini-center"
+    install -Dm644 "$ROOT_DIR/src/integrations/center/gemini-center.desktop" "$ROOTFS/usr/share/applications/gemini-center.desktop"
+    mkdir -p "$ROOTFS/etc/xdg/autostart"
+    sed 's|^Exec=.*|Exec=/usr/bin/gemini-center --welcome|' "$ROOTFS/usr/share/applications/gemini-center.desktop" > "$ROOTFS/etc/xdg/autostart/gemini-center.desktop"
 
     # Desktop entries for Super+G and Super+Shift+G global shortcuts
     mkdir -p "${ROOTFS}/usr/share/applications"
@@ -194,7 +180,7 @@ EOF
     install -Dm644 "${ROOT_DIR}/src/installer/geminios-installer.desktop" "${ROOTFS}/usr/share/applications/geminios-installer.desktop"
     install -Dm644 "${ROOT_DIR}/src/installer/geminios-installer.desktop" "${ROOTFS}/etc/skel/Desktop/geminios-installer.desktop"
     chmod +x "${ROOTFS}/etc/skel/Desktop/geminios-installer.desktop"
-    install -Dm644 "${ROOT_DIR}/src/installer/org.geminios.installer.policy" "${ROOTFS}/usr/share/polkit-1/actions/org.geminios.installer.policy"
+    install -Dm644 "$ROOT_DIR/src/installer/install_checks.py" "$ROOTFS/usr/lib/geminios/install_checks.py"
 
     # 5. Live SquashFS + OverlayFS initcpio hooks
     install -Dm644 "${ROOT_DIR}/src/live-initcpio/install/geminios-live" "${ROOTFS}/etc/initcpio/install/geminios-live"
@@ -235,7 +221,7 @@ EOF
     mkdir -p "${ROOTFS}/usr/share/sddm/themes/geminios"
     cp -r "${ROOT_DIR}/src/themes/sddm/"* "${ROOTFS}/usr/share/sddm/themes/geminios/"
     mkdir -p "${ROOTFS}/etc/sddm.conf.d" "${ROOTFS}/var/lib/sddm"
-    echo -e "[Users]\nLastUser=gemini" > "${ROOTFS}/var/lib/sddm/state.conf"
+    echo -e "[Last]\nUser=gemini\nSession=plasma.desktop" > "${ROOTFS}/var/lib/sddm/state.conf"
     cat > "${ROOTFS}/etc/sddm.conf.d/10-geminios.conf" <<'EOF'
 [Theme]
 Current=geminios
@@ -244,6 +230,9 @@ Current=geminios
 DisplayServer=wayland
 HaltCommand=/usr/bin/systemctl poweroff
 RebootCommand=/usr/bin/systemctl reboot
+
+[Wayland]
+CompositorCommand=kwin_wayland --drm --no-lockscreen --no-global-shortcuts --locale1
 
 [Users]
 MaximumUid=60000
@@ -255,14 +244,14 @@ EOF
     cat > "${ROOTFS}/etc/sddm.conf.d/20-autologin.conf" <<'EOF'
 [Autologin]
 User=gemini
-Session=plasma
+Session=plasma.desktop
 Relogin=false
 EOF
 
     mkdir -p "${ROOTFS}/etc/systemd/system/sddm.service.d"
     cat > "${ROOTFS}/etc/systemd/system/sddm.service.d/10-timeout.conf" <<'EOF'
 [Service]
-TimeoutStopSec=3s
+TimeoutStopSec=15s
 EOF
 
     # 9. KDE Plasma 6 Google Material Design 3 Dark Theme + Splash + Konsole + Status-Bar Widget
@@ -446,102 +435,75 @@ build_iso_native() {
     rm -rf "${WORK_DIR}"
     mkdir -p "${ROOTFS}" "${ISO_DIR}/live" "${ISO_DIR}/boot/grub/themes" "${OUT_DIR}"
 
-    log "Optimizing pacman parallel downloads..."
-    sed -i 's/^#ParallelDownloads = .*/ParallelDownloads = 10/' /etc/pacman.conf
-    sed -i 's/^ParallelDownloads = .*/ParallelDownloads = 10/' /etc/pacman.conf
+    log "Bootstrapping Arch Linux and KDE Plasma from config/default-packages.list..."
+    local -a packages
+    mapfile -t packages < <(sed 's/#.*//' "$ROOT_DIR/config/default-packages.list" | tr -s '[:space:]' '\n' | sed '/^$/d')
+    (("${#packages[@]}" > 0)) || die "Empty package list"
+    pacstrap -C "$ROOT_DIR/config/pacman.conf" -c -G -P "$ROOTFS" "${packages[@]}"
+    finish_iso
+}
 
-    log "Bootstrapping independent glibc + Linux 7.3.5 (pinned) + base-devel + KDE Plasma 6 rootfs..."
-    # Pin kernel specifically to 7.3.5
-    KERNEL_SPEC="linux=7.3.5.arch1-1"
-    KERNEL_HDR_SPEC="linux-headers=7.3.5.arch1-1"
-    if ! pacman -Sp "${KERNEL_SPEC}" &>/dev/null; then
-        KERNEL_SPEC="linux>=7.3.5"
-        KERNEL_HDR_SPEC="linux-headers>=7.3.5"
-    fi
-
-    pacstrap -c -P "${ROOTFS}" \
-        base base-devel pacman archlinux-keyring "${KERNEL_SPEC}" "${KERNEL_HDR_SPEC}" linux-firmware glibc systemd systemd-sysvcompat \
-        iptables mkinitcpio pipewire-jack qt6-multimedia-ffmpeg \
-        networkmanager iwd bluez pipewire pipewire-pulse wireplumber \
-        sudo zsh bash git curl wget python python-pyqt6 wl-clipboard libnotify \
-        wayland xorg-xwayland mesa \
-        plasma-desktop plasma-workspace kwin sddm dolphin konsole kate \
-        plasma-nm plasma-pa powerdevil bluedevil breeze breeze-gtk kde-gtk-config \
-        noto-fonts noto-fonts-emoji noto-fonts-cjk ttf-roboto ttf-jetbrains-mono inter-font ttf-dejavu ttf-liberation \
-        plymouth grub efibootmgr parted dosfstools e2fsprogs btrfs-progs rsync squashfs-tools arch-install-scripts
-
-    # Ensure pacman config, mirrorlist and keys are definitely present in rootfs
-    cp -f /etc/pacman.conf "${ROOTFS}/etc/pacman.conf"
-    # Pin kernel package in rootfs pacman.conf so updates do not replace 7.3.5
-    sed -i 's/^#IgnorePkg =.*/IgnorePkg = linux linux-headers/' "${ROOTFS}/etc/pacman.conf"
-    if ! grep -q "^IgnorePkg = linux linux-headers" "${ROOTFS}/etc/pacman.conf"; then
-        sed -i '/\[options\]/a IgnorePkg = linux linux-headers' "${ROOTFS}/etc/pacman.conf"
-    fi
-    mkdir -p "${ROOTFS}/etc/pacman.d"
-    cp -f /etc/pacman.d/mirrorlist "${ROOTFS}/etc/pacman.d/mirrorlist"
-    [[ -d /etc/pacman.d/gnupg ]] && cp -a /etc/pacman.d/gnupg "${ROOTFS}/etc/pacman.d/"
-
+finish_iso() {
+    mkdir -p "$ISO_DIR/live" "$ISO_DIR/boot/grub/themes" "$OUT_DIR"
     install_geminios_stack
 
     log "Configuring default live user ('gemini' / password 'gemini'), Arch keyring, services, and Live+Plymouth initramfs..."
     arch-chroot "${ROOTFS}" /bin/bash -euo pipefail <<'CHROOT'
-# Ensure Arch keyring is fully valid
-pacman-key --init || true
-pacman-key --populate archlinux || true
+# Initialise a unique signing key at first boot, never ship a builder private key.
+cat > /etc/systemd/system/geminios-keyring.service <<'UNIT'
+[Unit]
+Description=Initialize local package trust database
+ConditionPathExists=!/etc/pacman.d/gnupg/.geminios-ready
 
-useradd -m -G wheel,audio,video,storage -s /bin/zsh gemini || true
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinux
+ExecStart=/usr/bin/touch /etc/pacman.d/gnupg/.geminios-ready
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+sed -i -E 's/^#(en_US|ru_RU|uk_UA)\.UTF-8/\1.UTF-8/' /etc/locale.gen
+locale-gen
+echo LANG=en_US.UTF-8 > /etc/locale.conf
+useradd -m -G wheel,audio,video,storage -s /bin/zsh gemini
 mkdir -p /home/gemini/.config
 cp -f /etc/skel/.config/kxkbrc /home/gemini/.config/kxkbrc || true
 echo "gemini:gemini" | chpasswd
-echo "root:gemini" | chpasswd
+passwd -l root
 echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/10-wheel
 chmod 440 /etc/sudoers.d/10-wheel
 chown -R gemini:gemini /home/gemini || true
 
 systemctl enable NetworkManager.service
 systemctl enable sddm.service
-systemctl enable geminid.service
-systemctl enable geminios-panic-guard.service
+systemctl enable bluetooth.service systemd-timesyncd.service geminios-keyring.service ufw.service
+sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 
 # Configure universal Live SquashFS + Plymouth initramfs (no autodetect so ISO boots on any hardware/QEMU)
 cat > /etc/mkinitcpio.conf <<'MKCONF'
 MODULES=(squashfs overlay loop isofs sr_mod sd_mod virtio_blk virtio_scsi ahci)
 BINARIES=()
 FILES=()
-HOOKS=(base udev plymouth modconf kms keyboard keymap consolefont block filesystems geminios-live)
+HOOKS=(base udev plymouth microcode modconf kms keyboard keymap consolefont block filesystems geminios-live)
 MKCONF
 
 mkinitcpio -P
 CHROOT
 
-    log "Optimizing rootfs size for GitHub Releases (<2.0 GB target)..."
-    # Remove pacman downloaded package tarballs
-    rm -rf "${ROOTFS}/var/cache/pacman/pkg/"*
-    # Remove manpages, info pages, docs and gtk-doc
-    rm -rf "${ROOTFS}/usr/share/man/"* "${ROOTFS}/usr/share/doc/"* "${ROOTFS}/usr/share/info/"* "${ROOTFS}/usr/share/gtk-doc/"*
-    # Remove temporary logs and crash dumps
-    rm -rf "${ROOTFS}/var/log/"* "${ROOTFS}/var/tmp/"* "${ROOTFS}/tmp/"*
-    # Strip non-consumer enterprise server FPGA/SmartNIC firmwares while preserving all WiFi/BT/GPU
-    rm -rf "${ROOTFS}/usr/lib/firmware/mellanox" \
-           "${ROOTFS}/usr/lib/firmware/liquidio" \
-           "${ROOTFS}/usr/lib/firmware/netronome" \
-           "${ROOTFS}/usr/lib/firmware/qcom" \
-           "${ROOTFS}/usr/lib/firmware/qlogic" \
-           "${ROOTFS}/usr/lib/firmware/intel/vpu" \
-           "${ROOTFS}/usr/lib/firmware/dpaa2" 2>/dev/null || true
-    # Remove static libraries (.a) to save binary space
-    find "${ROOTFS}/usr/lib" "${ROOTFS}/usr/bin" -type f -name "*.a" -delete 2>/dev/null || true
-    # Remove Python bytecode cache directories
-    find "${ROOTFS}" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    pack_iso
+}
 
-    log "Compressing rootfs into SquashFS (high-ratio xz/zstd for <2.0 GB ISO)..."
-    if mksquashfs -version 2>&1 | grep -q "xz"; then
-        mksquashfs "${ROOTFS}" "${ISO_DIR}/live/filesystem.squashfs" \
-            -comp xz -b 1024K -Xbcj x86 -processors "$(nproc)" -noappend
-    else
-        mksquashfs "${ROOTFS}" "${ISO_DIR}/live/filesystem.squashfs" \
-            -comp zstd -Xcompression-level 19 -b 1024K -processors "$(nproc)" -noappend
-    fi
+pack_iso() {
+    # Preserve firmware, development libraries, manuals and package metadata.
+    rm -rf "$ROOTFS"/var/{cache/pacman/pkg,log,tmp}/* "$ROOTFS"/tmp/*
+    rm -f "$ROOTFS/etc/machine-id" "$ROOTFS/var/lib/dbus/machine-id" "$ROOTFS/var/lib/systemd/random-seed"
+    touch "$ROOTFS/etc/machine-id"
+    chroot "$ROOTFS" pacman -Q > "$ISO_DIR/live/packages.txt"
+    log "Compressing Live filesystem..."
+    mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" -comp zstd -Xcompression-level 6 -b 1M -noappend -no-progress
+    (cd "$ISO_DIR/live" && sha256sum filesystem.squashfs > filesystem.sha256)
 
     log "Copying kernel, initramfs, and configuring GRUB2 dark boot menu..."
     cp "${ROOTFS}/boot/vmlinuz-linux" "${ISO_DIR}/boot/vmlinuz-geminios"
@@ -549,7 +511,7 @@ CHROOT
     mkdir -p "${ISO_DIR}/boot/grub/themes/geminios"
     cp -r "${ROOT_DIR}/src/themes/grub/"* "${ISO_DIR}/boot/grub/themes/geminios/"
 
-    cat > "${ISO_DIR}/boot/grub/grub.cfg" <<'EOF'
+    cat > "${ISO_DIR}/boot/grub/grub.cfg" <<EOF
 set timeout=5
 set default=0
 insmod part_gpt
@@ -562,22 +524,24 @@ set gfxmode=auto
 terminal_output gfxterm
 set theme=/boot/grub/themes/geminios/theme.txt
 
-menuentry "Start GeminiOS 1.0.1 (Spark)" {
-    linux /boot/vmlinuz-geminios geminios_label=GEMINIOS_1_0_1 quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0
+menuentry "Start GeminiOS ${VERSION} (Aurora)" {
+    linux /boot/vmlinuz-geminios geminios_label=${ISO_LABEL} quiet splash loglevel=3 rd.udev.log_priority=3 vt.global_cursor_default=0
     initrd /boot/initramfs-geminios.img
 }
 
-menuentry "Start GeminiOS 1.0.1 (Safe Graphics / Verbose)" {
-    linux /boot/vmlinuz-geminios geminios_label=GEMINIOS_1_0_1 nomodeset
+menuentry "Start GeminiOS ${VERSION} (Safe Graphics / Verbose)" {
+    linux /boot/vmlinuz-geminios geminios_label=${ISO_LABEL} nomodeset
     initrd /boot/initramfs-geminios.img
 }
 EOF
 
     log "Generating hybrid UEFI/BIOS bootable ISO (${OUT_DIR}/${ISO_NAME})..."
-    grub-mkrescue -o "${OUT_DIR}/${ISO_NAME}" "${ISO_DIR}" -- -volid "GEMINIOS_1_0_1"
+    grub-mkrescue -o "${OUT_DIR}/${ISO_NAME}" "${ISO_DIR}" -- -volid "${ISO_LABEL}"
     (cd "${OUT_DIR}" && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
     log "Done! ISO built at ${OUT_DIR}/${ISO_NAME}"
 }
+
+[[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 
 case "${1:-}" in
     --docker)

@@ -13,7 +13,7 @@ Features:
 - Modes: [💬 Чат], [⚡ Agent Mode], [🔍 Поиск], [💻 Код]
 - Interactive Welcome Cards with instant prompt suggestions
 - Export chat transcript to Markdown / Text
-- Quick tools: System Doctor, Clipboard AI, Gemma Local, API Key, License Activation
+- Quick tools: System Doctor, Clipboard AI, Gemma Local, API Key, GeminiOS Center
 - Stop generation support (via Stop button or Escape)
 """
 
@@ -27,8 +27,7 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
+import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -56,7 +55,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-GEMINID_URL = os.environ.get("GEMINID_URL", "http://127.0.0.1:11435")
+sys.path.insert(0, "/usr/lib/geminid" if Path("/usr/lib/geminid/gemini_client.py").exists()
+                else str(Path(__file__).resolve().parents[2] / "geminid"))
+from gemini_client import request as api_request
 SOCKET_NAME = f"geminios-overlay-{os.getuid()}" if hasattr(os, "getuid") else "geminios-overlay-sock"
 STORAGE_DIR = Path.home() / ".local/share/geminios"
 CHATS_FILE = STORAGE_DIR / "chats.json"
@@ -329,23 +330,18 @@ class GeminiWorker(QThread):
             }
         )
 
-        req = urllib.request.Request(
-            f"{GEMINID_URL}{endpoint}",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
-                self.finished.emit(json.loads(resp.read().decode("utf-8")))
-        except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8", errors="ignore")
+        if self.mode == "search":
             try:
-                self.finished.emit(json.loads(raw))
-            except Exception:
-                self.finished.emit({"ok": False, "response": f"HTTP {exc.code}: {raw}"})
-        except Exception as exc:
-            self.finished.emit({"ok": False, "response": f"geminid daemon unreachable: {exc}"})
+                proc = subprocess.run(["gem", "search", "--", self.prompt], capture_output=True,
+                                      text=True, timeout=25)
+                self.finished.emit({"ok": proc.returncode == 0, "backend": "gem",
+                                    "response": proc.stdout or proc.stderr})
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                self.finished.emit({"ok": False, "response": str(exc)})
+            return
+        if self.mode == "code":
+            payload["prompt"] = "Review or write code for this task. Include verification steps.\n" + self.prompt
+        self.finished.emit(api_request(endpoint, payload))
 
 
 class MessageBubble(QFrame):
@@ -530,7 +526,6 @@ class GeminiSpotlightWindow(QWidget):
 
         if initial_prompt:
             self.input_edit.setPlainText(initial_prompt)
-            self.on_send()
 
     def closeEvent(self, event):
         # Hiding keeps daemon single-instance listener alive for instant Super+G toggle
@@ -538,13 +533,16 @@ class GeminiSpotlightWindow(QWidget):
         event.ignore()
 
     def full_quit(self):
-        QApplication.quit()
+        if self.worker and self.worker.isRunning():
+            self.hide()
+            self.worker.finished.connect(lambda _: QApplication.exit())
+        else:
+            QApplication.exit()
 
     def on_escape(self):
         if self.worker and self.worker.isRunning():
-            self.worker.terminate()
-            self.backend_badge.setText("● Остановлено")
-            self.send_btn.setEnabled(True)
+            self.worker.requestInterruption()
+            self.backend_badge.setText("Ответ отменён · ждём завершения запроса")
             self.stop_btn.setVisible(False)
         elif self.input_edit.toPlainText().strip():
             self.input_edit.clear()
@@ -572,7 +570,7 @@ class GeminiSpotlightWindow(QWidget):
         brand_col.setSpacing(1)
         b_name = QLabel("Gemini Spotlight")
         b_name.setObjectName("SidebarTitle")
-        b_tag = QLabel("GeminiOS 1.0 · Material Design 3")
+        b_tag = QLabel("GeminiOS 2.0.0 · Material Design 3")
         b_tag.setObjectName("SidebarSub")
         brand_col.addWidget(b_name)
         brand_col.addWidget(b_tag)
@@ -606,7 +604,7 @@ class GeminiSpotlightWindow(QWidget):
         quick_grid = QVBoxLayout()
         quick_grid.setSpacing(6)
         for label, cb in [
-            ("✦ Активация GeminiOS", self.on_activate_system),
+            ("Центр GeminiOS", lambda: subprocess.Popen(["gemini-center"])),
             ("✦ Ключ Google Gemini API", self.on_set_api_key),
             ("✦ Системный доктор", self.on_run_doctor),
             ("✦ Анализ буфера обмена", self.on_analyze_clipboard),
@@ -745,7 +743,7 @@ class GeminiSpotlightWindow(QWidget):
         if mode == "agent":
             self.input_edit.setPlaceholderText("Опишите системную цель (например: 'установи nginx и настрой автозапуск')...")
         elif mode == "search":
-            self.input_edit.setPlaceholderText("Поиск по репозиториям пакетов gem, файлам или документации...")
+            self.input_edit.setPlaceholderText("Поиск пакетов в подключённых репозиториях gem...")
         elif mode == "code":
             self.input_edit.setPlaceholderText("Напишите задачу по коду (Bash, Python, C, Rust)...")
         else:
@@ -766,7 +764,9 @@ class GeminiSpotlightWindow(QWidget):
     def _save_history(self):
         STORAGE_DIR.mkdir(parents=True, exist_ok=True)
         payload = {"chats": self.sessions}
-        CHATS_FILE.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=STORAGE_DIR, delete=False) as tmp:
+            json.dump(payload, tmp, ensure_ascii=False)
+        os.replace(tmp.name, CHATS_FILE)
 
     def _on_search_history(self, query: str):
         query = query.strip().lower()
@@ -819,10 +819,14 @@ class GeminiSpotlightWindow(QWidget):
         self.input_edit.setFocus()
 
     def _on_session_selected(self, row: int):
-        if 0 <= row < len(self.sessions):
-            session = self.sessions[row]
-            self.current_session_id = session.get("id")
-            self._load_session_messages(session)
+        item = self.history_list.item(row)
+        if item:
+            sid = item.data(Qt.ItemDataRole.UserRole)
+            for session in self.sessions:
+                if session.get("id") == sid:
+                    self.current_session_id = sid
+                    self._load_session_messages(session)
+                    break
 
     def _load_session_messages(self, session: Dict):
         # Clear existing message widgets (except bottom stretch)
@@ -849,7 +853,7 @@ class GeminiSpotlightWindow(QWidget):
             welcome_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
             w_layout.addWidget(welcome_title)
 
-            welcome_sub = QLabel("Задавайте вопросы, выполняйте системные команды или используйте быстрые подсказки:")
+            welcome_sub = QLabel("Задавайте вопросы, планируйте системные задачи или используйте быстрые подсказки:")
             welcome_sub.setStyleSheet("color:#8E9099; font-size:12px;")
             welcome_sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
             w_layout.addWidget(welcome_sub)
@@ -895,7 +899,7 @@ class GeminiSpotlightWindow(QWidget):
 
     def on_send(self):
         text = self.input_edit.toPlainText().strip()
-        if not text:
+        if not text or not self.send_btn.isEnabled():
             return
 
         now_str = datetime.datetime.now().strftime("%H:%M")
@@ -927,25 +931,6 @@ class GeminiSpotlightWindow(QWidget):
         self.input_edit.clear()
         self._scroll_to_bottom()
 
-        # Built-in activation trigger
-        if text.lower().strip() in ("activate", "активировать", "активация", "активируй", "активируй систему"):
-            token = f"GEMINIOS-PRO-{int(time.time())}"
-            user_act = Path.home() / ".config/geminios-activated"
-            user_act.parent.mkdir(parents=True, exist_ok=True)
-            user_act.write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-            try:
-                Path("/etc/geminios-activated").write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-            except Exception:
-                pass
-            subprocess.run(["pkill", "-f", "activation_watermark.py"], check=False)
-            reply = f"✦ **GeminiOS успешно активирован!**\n\n- Лицензия: **Gemini Pro Cognitive Core**\n- Ключ активации: `{token}`\n- Водяной знак активации удалён с экрана рабочего стола."
-            current_sess["messages"].append({"role": "assistant", "content": reply, "time": now_str, "backend": "System"})
-            self._save_history()
-            bubble = MessageBubble(role="assistant", text=reply, timestamp=now_str, backend="System")
-            self.msg_layout.insertWidget(self.msg_layout.count() - 1, bubble)
-            self._scroll_to_bottom()
-            return
-
         self.send_btn.setEnabled(False)
         self.stop_btn.setVisible(True)
         self.backend_badge.setText("✦ Gemini думает...")
@@ -959,13 +944,15 @@ class GeminiSpotlightWindow(QWidget):
                 history_msgs.append({"role": role, "content": content})
 
         self.worker = GeminiWorker(text, self.active_mode, history=history_msgs)
-        self.worker.finished.connect(self._on_ai_response)
+        self.worker.finished.connect(lambda data, sid=current_sess["id"]: self._on_ai_response(data, sid))
         self.worker.start()
 
-    def _on_ai_response(self, data: dict):
+    def _on_ai_response(self, data: dict, sid: str):
         self.send_btn.setEnabled(True)
         self.stop_btn.setVisible(False)
         self.refresh_status()
+        if self.worker.isInterruptionRequested():
+            return
         now_str = datetime.datetime.now().strftime("%H:%M")
 
         if not data.get("ok"):
@@ -983,55 +970,33 @@ class GeminiSpotlightWindow(QWidget):
             ans = "\n".join(lines)
             backend = "Agent"
 
-            # Execute safe commands if confirmed
-            for step in plan.get("steps", []):
-                if step.get("risk") == "destructive":
-                    continue
-                reply = QMessageBox.question(
-                    self,
-                    "Подтверждение действия Gemini Agent",
-                    f"Выполнить запланированную команду?\n\n{step['cmd']}\n\nПричина: {step.get('reason', '')}",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                )
-                if reply == QMessageBox.StandardButton.Yes:
-                    req = urllib.request.Request(
-                        f"{GEMINID_URL}/v1/agent/execute",
-                        data=json.dumps({"cmd": step["cmd"], "confirmed": True}).encode("utf-8"),
-                        headers={"Content-Type": "application/json"},
-                        method="POST",
-                    )
-                    try:
-                        with urllib.request.urlopen(req, timeout=120) as resp:
-                            res = json.loads(resp.read().decode("utf-8"))
-                        ans += f"\n\n**Результат `{step['cmd']}`**:\n```\n{res.get('stdout', '')}{res.get('stderr', '')}\n```"
-                    except Exception as exc:
-                        ans += f"\n\n**Ошибка выполнения**: {exc}"
+            ans += "\n\nПроверьте план перед ручным запуском команд."
         else:
             ans = data.get("response", "")
             backend = data.get("backend", "Gemini")
 
         for s in self.sessions:
-            if s.get("id") == self.current_session_id:
+            if s.get("id") == sid:
                 s["messages"].append({"role": "assistant", "content": ans, "time": now_str, "backend": backend})
                 break
         self._save_history()
+        if sid != self.current_session_id:
+            return
 
         bubble = MessageBubble(role="assistant", text=ans, timestamp=now_str, backend=backend)
         self.msg_layout.insertWidget(self.msg_layout.count() - 1, bubble)
         self._scroll_to_bottom()
 
     def refresh_status(self):
-        try:
-            with urllib.request.urlopen(f"{GEMINID_URL}/v1/status", timeout=2) as resp:
-                st = json.loads(resp.read().decode("utf-8"))
-            if st.get("cloud_configured"):
-                self.backend_badge.setText(f"🟢 Gemini Cloud ({st.get('cloud_model', '2.5 Flash')})")
-            elif st.get("fallback_enabled"):
-                self.backend_badge.setText(f"🟢 Gemma Local ({st.get('fallback_model', '2B')})")
-            else:
-                self.backend_badge.setText("🟡 Требуется API Key")
-        except Exception:
+        st = api_request("/v1/status", timeout=2)
+        if st.get("cloud_configured"):
+            self.backend_badge.setText(f"🟢 Gemini Cloud ({st['cloud_model']})")
+        elif st.get("fallback_enabled"):
+            self.backend_badge.setText(f"🟢 Gemma Local ({st['fallback_model']})")
+        elif st.get("ok") is False:
             self.backend_badge.setText("⚪ geminid offline")
+        else:
+            self.backend_badge.setText("🟡 Настройте ИИ")
 
     def on_set_api_key(self):
         key, ok = QInputDialog.getText(
@@ -1041,18 +1006,11 @@ class GeminiSpotlightWindow(QWidget):
             QLineEdit.EchoMode.Password,
         )
         if ok and key.strip():
-            req = urllib.request.Request(
-                f"{GEMINID_URL}/v1/config",
-                data=json.dumps({"api_key": key.strip()}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            try:
-                urllib.request.urlopen(req, timeout=5)
+            result = api_request("/v1/config", {"api_key": key.strip()}, timeout=5)
+            if result.get("ok"):
                 self.refresh_status()
-                QMessageBox.information(self, "Ключ сохранен", "Google Gemini API ключ успешно сохранен и активирован!")
-            except Exception as exc:
-                QMessageBox.warning(self, "Ошибка", f"Не удалось сохранить ключ: {exc}")
+            else:
+                QMessageBox.warning(self, "Ошибка", result["response"])
 
     def on_run_doctor(self):
         subprocess.Popen(["konsole", "--hold", "-e", "gemini-doctor"])
@@ -1063,7 +1021,7 @@ class GeminiSpotlightWindow(QWidget):
             QMessageBox.information(self, "Буфер обмена", "Буфер обмена в данный момент пуст.")
             return
         self.input_edit.setPlainText(f"Объясни или исправь содержимое буфера обмена:\n{clip[:4000]}")
-        self.on_send()
+        self.input_edit.setFocus()
 
     def on_enable_gemma(self):
         subprocess.Popen(["konsole", "--hold", "-e", "gemini", "enable-gemma"])
@@ -1117,29 +1075,6 @@ class GeminiSpotlightWindow(QWidget):
             self._create_session("Новый диалог")
             self._refresh_history_list()
 
-    def on_activate_system(self):
-        key, ok = QInputDialog.getText(
-            self,
-            "Активация GeminiOS",
-            "Введите ключ активации GeminiOS (или оставьте пустым для автоматической активации):",
-            QLineEdit.EchoMode.Normal,
-        )
-        if ok:
-            token = key.strip() or f"GEMINIOS-PRO-{int(time.time())}"
-            user_act = Path.home() / ".config/geminios-activated"
-            user_act.parent.mkdir(parents=True, exist_ok=True)
-            user_act.write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-            try:
-                Path("/etc/geminios-activated").write_text(f"ACTIVATED=true\nKEY={token}\nTIMESTAMP={int(time.time())}\n", encoding="utf-8")
-            except Exception:
-                pass
-            subprocess.run(["pkill", "-f", "activation_watermark.py"], check=False)
-            QMessageBox.information(
-                self,
-                "Активация завершена",
-                f"✦ GeminiOS успешно активирован!\nЛицензия: Pro Cognitive Core\nКлюч: {token}\n\nВодяной знак активации удалён с экрана.",
-            )
-
     def toggle_window(self):
         if self.isVisible() and not self.isMinimized() and self.isActiveWindow():
             self.hide()
@@ -1153,11 +1088,14 @@ class GeminiSpotlightWindow(QWidget):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Gemini Spotlight Application")
-    parser.add_argument("--prompt", default="", help="Initial prompt to ask immediately")
+    parser.add_argument("--prompt", default="", help="Draft for review")
+    parser.add_argument("--clipboard", action="store_true")
     parser.add_argument("--toggle", action="store_true", help="Toggle existing window")
     args, qt_args = parser.parse_known_args()
 
     app = QApplication([sys.argv[0]] + qt_args)
+    if args.clipboard:
+        args.prompt = "Объясни текст из буфера обмена.\n" + app.clipboard().text()[:4000]
     app.setApplicationName("Gemini Spotlight")
     app.setDesktopFileName("geminios-overlay.desktop")
 
@@ -1177,6 +1115,7 @@ def main() -> int:
 
     server = QLocalServer()
     server.removeServer(SOCKET_NAME)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
     if server.listen(SOCKET_NAME):
         def handle_client():
             client = server.nextPendingConnection()
@@ -1186,8 +1125,11 @@ def main() -> int:
                     prompt = payload.get("prompt", "")
                     if prompt:
                         win.input_edit.setPlainText(prompt)
-                        win.on_send()
-                    win.toggle_window()
+                        win.show()
+                        win.raise_()
+                        win.activateWindow()
+                    else:
+                        win.toggle_window()
                 except Exception:
                     win.toggle_window()
                 client.disconnectFromServer()

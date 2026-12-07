@@ -18,7 +18,7 @@ GeminiOS/
 ├── geminios-repo/           # Манифесты пакетов (.gem.toml) для менеджера gem
 ├── src/
 │   ├── gem/                 # Собственный пакетный менеджер `gem`
-│   ├── geminid/             # Системный ИИ-демон (Gemini API, Gemma fallback, Panic Guard)
+│   ├── geminid/             # Пользовательская служба Gemini и Gemma
 │   ├── installer/           # Графический PyQt6 установщик на диск и бэкенд
 │   ├── integrations/        # Интеграции: OOBE, Dolphin actions, CLI, shell hooks
 │   ├── live-initcpio/       # Initramfs хуки Live-режима (overlayfs, mount)
@@ -49,20 +49,20 @@ GeminiOS/
 
 ## 3. Как собрать и протестировать систему локально
 
-### Рекомендуемый способ: Сборка в Docker (Linux, Windows WSL, macOS)
-Для сборки требуется только установленный Docker:
+### Рекомендуемый способ: Сборка в Docker на Linux x86_64
+Нужен Docker с поддержкой привилегированных контейнеров:
 ```bash
-./build.sh --docker
+bash build.sh --docker
 ```
 Скрипт автоматически:
-- Соберет образ строителя `geminios-builder:1.0.1`
-- Развернет независимую glibc + Linux 7.3.5 + KDE Plasma 6 систему
-- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-1.0.1-x86_64.iso`
+- Соберет образ строителя `geminios-builder:2.0.0`
+- Развернет систему на базе Arch Linux и KDE Plasma 6
+- Упакует squashfs и сгенерирует гибридный UEFI/BIOS ISO в папке `out/GeminiOS-2.0.0-x86_64.iso`
 
 ### Запуск в эмуляторе QEMU
 После сборки ISO запустите тестовую виртуальную машину одной командой:
 ```bash
-./build.sh --qemu
+bash build.sh --qemu
 ```
 
 ### Запуск автотестов
@@ -74,7 +74,7 @@ python tests/verify_geminios.py
 - Синтаксис всех Python-скриптов без компиляционных ошибок.
 - Корректность синтаксиса bash/ash скриптов (`bash -n`).
 - Валидность TOML-конфигов и манифестов пакетов `gem`.
-- Логику агента `geminid`, `hwcheck` и работу `PanicSequenceDetector` для всех запрещенных фраз.
+- Локальный сокет ИИ, обработку планов, проверки дисков и распаковку пакетов.
 - Целостность ключевых ассетов (логотипы, темы SDDM/GRUB/Plymouth/Plasma, обои, хуки initcpio).
 
 ---
@@ -94,7 +94,7 @@ python tests/verify_geminios.py
 
 ## 5. Создание Pull Request (PR)
 
-1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 1.0 VERIFICATION CHECKS PASSED`.
+1. Убедитесь, что `python tests/verify_geminios.py` выдает `ALL GEMINIOS 2.0.0 VERIFICATION CHECKS PASSED`.
 2. Убедитесь, что в коммит **НЕ** попали временные файлы сборщика (`work/`, `out/`, `*.iso`).
 3. Запушьте ветку в свой форк:
    ```bash

@@ -13,7 +13,7 @@ Rectangle {
                 return userModel.lastUser;
             }
         } catch(e) {}
-        return "gemini";
+        return config.initialUser || "";
     }
 
     // Material 3 Dark ChromeOS Wallpaper
@@ -119,6 +119,7 @@ Rectangle {
 
                 TextInput {
                     id: usernameInput
+                    KeyNavigation.tab: passwordInput
                     anchors.fill: parent
                     anchors.leftMargin: 18
                     anchors.rightMargin: 18
@@ -159,6 +160,7 @@ Rectangle {
 
                 TextInput {
                     id: passwordInput
+                    KeyNavigation.backtab: usernameInput
                     anchors.fill: parent
                     anchors.leftMargin: 18
                     anchors.rightMargin: 18
@@ -216,7 +218,7 @@ Rectangle {
     }
 
     function doLogin() {
-        var user = usernameInput.text.trim() || root.activeUser || "gemini";
+        var user = usernameInput.text.trim() || root.activeUser;
         var sessIdx = sessionModel.lastIndex >= 0 ? sessionModel.lastIndex : 0;
         errorMsg.text = "";
         sddm.login(user, passwordInput.text, sessIdx);
@@ -225,7 +227,7 @@ Rectangle {
     Connections {
         target: sddm
         function onLoginFailed() {
-            var user = usernameInput.text.trim() || root.activeUser || "gemini";
+            var user = usernameInput.text.trim() || root.activeUser;
             errorMsg.text = "Incorrect credentials for '" + user + "'.";
             passwordInput.text = "";
             passwordInput.focus = true;

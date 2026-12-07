@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=GeminiOS Center
+Name[ru]=Центр GeminiOS
+Name[uk]=Центр GeminiOS
+Comment=System health, updates, applications and setup
+Exec=/usr/bin/gemini-center
+Icon=geminios-launcher
+Categories=System;Settings;
+StartupNotify=true

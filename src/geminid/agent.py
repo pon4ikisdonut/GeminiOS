@@ -1,18 +1,14 @@
 #!/usr/bin/env python3
 """
 GeminiOS System Agent Engine (`agent.py`)
-Allows Gemini to plan and execute system administration tasks with risk
-classification, interactive user confirmation, and full audit logging.
+Generates proposed commands for manual review. No shell execution.
 """
 
-import datetime
 import json
 import re
-import subprocess
-from pathlib import Path
-from typing import Dict, List
+from typing import Dict
 
-AGENT_SYSTEM_PROMPT = """You are the GeminiOS System Agent running on GeminiOS 1.0 (Linux, KDE Plasma 6, `gem` package manager with optional Arch/AUR bridge).
+AGENT_SYSTEM_PROMPT = """You are the GeminiOS System Agent running on GeminiOS 2.0.0 (Linux, KDE Plasma 6, `gem` package manager with optional Arch/AUR bridge).
 Given the user's goal, respond ONLY with valid JSON matching this schema:
 {
   "summary": "1-sentence plan explanation",
@@ -64,10 +60,17 @@ def extract_json_plan(raw_text: str) -> Dict:
         match = re.search(r"\{.*\}", cleaned, re.DOTALL)
         if not match:
             return {"summary": "Could not parse structured plan", "steps": [], "raw": raw_text}
-        data = json.loads(match.group(0))
+        try:
+            data = json.loads(match.group(0))
+        except json.JSONDecodeError:
+            data = {}
+    if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
+        return {"summary": "Invalid plan", "steps": []}
 
     steps = []
     for step in data.get("steps", []):
+        if not isinstance(step, dict):
+            continue
         cmd = str(step.get("cmd", "")).strip()
         if not cmd:
             continue
@@ -79,47 +82,4 @@ def extract_json_plan(raw_text: str) -> Dict:
     return {
         "summary": str(data.get("summary", "Agent execution plan")),
         "steps": steps,
-    }
-
-
-def write_audit_entry(audit_log: Path, cmd: str, risk: str, returncode: int, stdout: str, stderr: str) -> None:
-    try:
-        audit_log.parent.mkdir(parents=True, exist_ok=True)
-        entry = {
-            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "cmd": cmd,
-            "risk": risk,
-            "returncode": returncode,
-            "stdout_preview": stdout[:300],
-            "stderr_preview": stderr[:300],
-        }
-        with audit_log.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(entry) + "\n")
-    except Exception:
-        pass
-
-
-def execute_step(cmd: str, audit_log: Path, allow_destructive: bool = False) -> Dict:
-    risk = classify_risk(cmd)
-    if risk == "destructive" and not allow_destructive:
-        return {
-            "ok": False,
-            "risk": risk,
-            "returncode": -1,
-            "stdout": "",
-            "stderr": "Blocked: destructive command is disallowed by /etc/geminid/geminid.conf.",
-        }
-    proc = subprocess.run(
-        ["/bin/bash", "-c", cmd],
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    write_audit_entry(audit_log, cmd, risk, proc.returncode, proc.stdout, proc.stderr)
-    return {
-        "ok": proc.returncode == 0,
-        "risk": risk,
-        "returncode": proc.returncode,
-        "stdout": proc.stdout,
-        "stderr": proc.stderr,
     }

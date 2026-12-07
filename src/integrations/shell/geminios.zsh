@@ -16,10 +16,7 @@ unsetopt NOMATCH 2>/dev/null
 command_not_found_handler() {
     local cmd="$1"
     echo "zsh: command not found: ${cmd}" >&2
-    if command -v gemini >/dev/null 2>&1; then
-        echo "[GeminiOS] Checking suggestion for '${cmd}'..." >&2
-        gemini "Command '${cmd}' was not found on GeminiOS (package manager: gem, optional arch/aur bridge). Give a 1-2 line fix or install command." 2>/dev/null
-    fi
+    echo "Try: gem search ${cmd}" >&2
     return 127
 }
 

@@ -41,7 +41,7 @@ def main() -> int:
                     "notify-send",
                     "-u", "normal",
                     "GeminiOS AI System Guard",
-                    f"Failed service detected: {names}. Run `gemini-doctor --fix` or press Super+G.",
+                    f"Failed service detected: {names}. Run `gemini-doctor` or press Super+G.",
                 ],
                 check=False,
             )

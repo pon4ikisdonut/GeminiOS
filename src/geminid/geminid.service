@@ -1,18 +1,19 @@
 [Unit]
-Description=GeminiOS System AI Daemon (Gemini API + Gemma Fallback + Agent Engine)
-After=network-online.target ollama.service
-Wants=network-online.target
+Description=GeminiOS personal AI assistant
 
 [Service]
-Type=simple
-ExecStart=/usr/bin/python3 /usr/lib/geminid/geminid.py --config /etc/geminid/geminid.conf
+ExecStart=/usr/bin/python3 /usr/lib/geminid/geminid.py
 Restart=on-failure
 RestartSec=3
-TimeoutStopSec=2s
-KillMode=mixed
 RuntimeDirectory=geminid
-LogsDirectory=geminid
+RuntimeDirectoryMode=0700
+ConfigurationDirectory=geminid
+ConfigurationDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
 Environment=PYTHONUNBUFFERED=1
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=default.target

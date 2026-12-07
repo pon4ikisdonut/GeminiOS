@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
-GeminiOS 1.0 Disk Installation Backend (`install_backend.py`)
+GeminiOS 2.0.0 Disk Installation Backend (`install_backend.py`)
 Runs as root (via pkexec from gemini_installer.py or standalone CLI) to install
 GeminiOS from the Live SquashFS onto a target block device (UEFI or BIOS).
 """
 
 import argparse
+import fcntl
+import hashlib
+from install_checks import IMAGE, LOCALES, preflight
 import json
 import os
 import shutil
@@ -33,6 +36,8 @@ def partition_path(disk: str, part_num: int) -> str:
 
 def get_uuid(dev: str) -> str:
     proc = subprocess.run(["blkid", "-s", "UUID", "-o", "value", dev], capture_output=True, text=True)
+    if proc.returncode or not proc.stdout.strip():
+        raise RuntimeError(f"No filesystem UUID on {dev}")
     return proc.stdout.strip()
 
 
@@ -42,7 +47,7 @@ def detect_uefi() -> bool:
 
 def partition_and_format(disk: str, fs: str, uefi: bool):
     progress(10, f"Partitioning {disk} ({'UEFI/GPT' if uefi else 'BIOS/GPT'})...")
-    run(["wipefs", "-af", disk], check=False)
+    run(["wipefs", "-af", disk])
     run(["parted", "-s", disk, "mklabel", "gpt"])
 
     if uefi:
@@ -54,8 +59,8 @@ def partition_and_format(disk: str, fs: str, uefi: bool):
         run(["parted", "-s", disk, "set", "1", "bios_grub", "on"])
         run(["parted", "-s", disk, "mkpart", "GeminiRoot", fs, "3MiB", "100%"])
 
-    run(["partprobe", disk], check=False)
-    run(["udevadm", "settle"], check=False)
+    run(["partprobe", disk])
+    run(["udevadm", "settle"])
 
     p1 = partition_path(disk, 1)
     p2 = partition_path(disk, 2)
@@ -82,21 +87,7 @@ def mount_target(p1: str, p2: str, uefi: bool):
 
 def copy_rootfs():
     progress(30, "Extracting GeminiOS system image to disk (this may take 1-3 minutes)...")
-    sfs_file = Path("/run/geminios/medium/live/filesystem.squashfs")
-    sfs_mount = Path("/run/geminios/sfs")
-
-    if sfs_file.exists() and shutil.which("unsquashfs"):
-        run(["unsquashfs", "-f", "-d", str(TARGET), str(sfs_file)])
-    elif sfs_mount.exists() and shutil.which("rsync"):
-        run(["rsync", "-aAXH", "--info=progress2", f"{sfs_mount}/", f"{TARGET}/"])
-    else:
-        run([
-            "rsync", "-aAXH",
-            "--exclude=/dev/*", "--exclude=/proc/*", "--exclude=/sys/*",
-            "--exclude=/tmp/*", "--exclude=/run/*", "--exclude=/mnt/*",
-            "--exclude=/media/*", "--exclude=/lost+found",
-            "/", f"{TARGET}/",
-        ])
+    run(["unsquashfs", "-no-progress", "-f", "-d", str(TARGET), str(IMAGE)])
 
     for d in ("dev", "proc", "sys", "run", "tmp"):
         (TARGET / d).mkdir(parents=True, exist_ok=True)
@@ -115,11 +106,12 @@ def write_fstab(p1: str, p2: str, fs: str, uefi: bool, swap_gb: int):
 
     if swap_gb > 0:
         swapfile = TARGET / "swapfile"
-        run(["fallocate", "-l", f"{swap_gb}G", str(swapfile)], check=False)
-        if not swapfile.exists() or swapfile.stat().st_size == 0:
-            run(["dd", "if=/dev/zero", f"of={swapfile}", "bs=1M", f"count={swap_gb * 1024}", "status=none"])
-        os.chmod(swapfile, 0o600)
-        run(["mkswap", str(swapfile)])
+        if fs == "btrfs":
+            run(["btrfs", "filesystem", "mkswapfile", "--size", f"{swap_gb}G", str(swapfile)])
+        else:
+            run(["fallocate", "-l", f"{swap_gb}G", str(swapfile)])
+            os.chmod(swapfile, 0o600)
+            run(["mkswap", str(swapfile)])
         lines.append("/swapfile  none  swap  defaults  0  0")
 
     (TARGET / "etc/fstab").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -135,6 +127,7 @@ def configure_system(args, disk: str, uefi: bool):
     )
     (TARGET / "etc/vconsole.conf").write_text(f"KEYMAP={args.keymap}\n", encoding="utf-8")
 
+    layouts = "us,ua" if args.keymap == "ua" else "us,ru"
     # Dual US + Russian keyboard layout for X11 & Wayland (Alt+Shift toggle)
     xorg_kb_dir = TARGET / "etc/X11/xorg.conf.d"
     xorg_kb_dir.mkdir(parents=True, exist_ok=True)
@@ -142,7 +135,7 @@ def configure_system(args, disk: str, uefi: bool):
         'Section "InputClass"\n'
         '        Identifier "system-keyboard"\n'
         '        MatchIsKeyboard "on"\n'
-        '        Option "XkbLayout" "us,ru"\n'
+        f'        Option "XkbLayout" "{layouts}"\n'
         '        Option "XkbModel" "pc105"\n'
         '        Option "XkbOptions" "grp:alt_shift_toggle"\n'
         'EndSection\n',
@@ -153,7 +146,7 @@ def configure_system(args, disk: str, uefi: bool):
     (skel_cfg / "kxkbrc").write_text(
         "[Layout]\n"
         "DisplayNames=,\n"
-        "LayoutList=us,ru\n"
+        f"LayoutList={layouts}\n"
         "LayoutLoopCount=-1\n"
         "Model=pc105\n"
         "Options=grp:alt_shift_toggle,grp_led:scroll\n"
@@ -169,26 +162,14 @@ def configure_system(args, disk: str, uefi: bool):
         (TARGET / "etc/zsh").mkdir(parents=True, exist_ok=True)
         shutil.copy2(TARGET / "etc/skel/.zshrc", TARGET / "etc/zsh/zshrc")
 
-    # Apply Gemini API key if provided
-    if args.api_key:
-        gconf = TARGET / "etc/geminid/geminid.conf"
-        if gconf.exists():
-            text = gconf.read_text(encoding="utf-8")
-            text = text.replace('api_key = ""', f'api_key = "{args.api_key}"', 1)
-            gconf.write_text(text, encoding="utf-8")
-
-    # Remove live installer desktop icon from installed system
-    for icon in [
-        TARGET / "home/gemini/Desktop/geminios-installer.desktop",
-        TARGET / "etc/skel/Desktop/geminios-installer.desktop",
-    ]:
-        if icon.exists():
-            icon.unlink()
-
-    # Bind pseudo-filesystems for chroot
-    for mp in ("dev", "dev/pts", "proc", "sys", "run"):
-        (TARGET / mp).mkdir(parents=True, exist_ok=True)
-        run(["mount", "--bind", f"/{mp}", str(TARGET / mp)], check=False)
+    for rel in ("home/gemini/Desktop/geminios-installer.desktop", "etc/skel/Desktop/geminios-installer.desktop",
+                "usr/share/applications/geminios-installer.desktop", "usr/bin/gemini-installer",
+                "usr/lib/geminios/install_backend.py", "usr/lib/geminios/install_checks.py",
+                "etc/sddm.conf.d/20-autologin.conf", "etc/machine-id", "var/lib/dbus/machine-id"):
+        (TARGET / rel).unlink(missing_ok=True)
+    (TARGET / "etc/machine-id").touch()
+    (TARGET / "etc/sudoers.d/10-wheel").write_text("%wheel ALL=(ALL:ALL) ALL\n")
+    run(["chroot", str(TARGET), "passwd", "-l", "root"])
 
     grub_modules = "part_gpt part_msdos all_video png gfxterm video_fb"
     grub_install_cmd = (
@@ -197,78 +178,62 @@ def configure_system(args, disk: str, uefi: bool):
         else f"grub-install --target=i386-pc --modules='{grub_modules}' --recheck {disk}"
     )
 
-    arch_cmd = "gem repo enable arch || true" if args.enable_arch else "true"
-    aur_cmd = "gem repo enable aur || true" if args.enable_aur else "true"
+    # Configure bridges offline. AUR builds only start on explicit package requests.
+    sys.path.insert(0, str(TARGET / "usr/lib/gem"))
+    from gem import set_repo_enabled
+    from arch_bridge import ARCH_PACMAN_CONF_TEMPLATE
+    conf = TARGET / "etc/gem/gem.conf"
+    set_repo_enabled(conf, "arch", args.enable_arch or args.enable_aur)
+    set_repo_enabled(conf, "aur", args.enable_aur)
+    (conf.parent / "arch-pacman.conf").write_text(
+        ARCH_PACMAN_CONF_TEMPLATE.format(mirror="https://geo.mirror.pkgbuild.com/$repo/os/$arch"))
 
-    # User account configuration
     if args.username != "gemini":
-        run(["chroot", str(TARGET), "userdel", "-f", "-r", "gemini"], check=False)
-        for p_file in [TARGET / "etc/passwd", TARGET / "etc/shadow", TARGET / "etc/group", TARGET / "etc/gshadow"]:
-            if p_file.exists():
-                lines = [l for l in p_file.read_text(encoding="utf-8").splitlines() if not l.startswith("gemini:")]
-                p_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        shutil.rmtree(TARGET / "home/gemini", ignore_errors=True)
-
-    check_u = subprocess.run(["chroot", str(TARGET), "id", args.username], capture_output=True)
-    if check_u.returncode != 0:
+        run(["chroot", str(TARGET), "userdel", "-r", "gemini"])
         run(["chroot", str(TARGET), "useradd", "-m", "-G", "wheel,audio,video,storage", "-s", "/bin/zsh", args.username])
 
     home_dir = TARGET / f"home/{args.username}"
     skel_dir = TARGET / "etc/skel"
     if skel_dir.exists() and home_dir.exists():
-        run(["rsync", "-a", f"{skel_dir}/", f"{home_dir}/"], check=False)
-        run(["chroot", str(TARGET), "chown", "-R", f"{args.username}:{args.username}", f"/home/{args.username}"], check=False)
+        run(["rsync", "-a", f"{skel_dir}/", f"{home_dir}/"])
+        run(["chroot", str(TARGET), "chown", "-R", f"{args.username}:{args.username}", f"/home/{args.username}"])
 
-    pass_data = f"{args.username}:{args.password}\nroot:{args.password}\n"
-    subprocess.run(["chroot", str(TARGET), "chpasswd"], input=pass_data, text=True, check=True)
-
-    sudoers_drop = TARGET / "etc/sudoers.d/10-wheel"
-    sudoers_drop.write_text("%wheel ALL=(ALL:ALL) ALL\n", encoding="utf-8")
-    os.chmod(sudoers_drop, 0o440)
+    if args.api_key:
+        private = home_dir / ".config/geminid"
+        private.mkdir(mode=0o700, exist_ok=True)
+        keyfile = private / "geminid.conf"
+        template = (TARGET / "etc/geminid/geminid.conf").read_text()
+        keyfile.touch(mode=0o600)
+        keyfile.write_text(template.replace('api_key = ""', f'api_key = "{args.api_key}"', 1))
+        shutil.chown(private, home_dir.stat().st_uid, home_dir.stat().st_gid)
+        shutil.chown(keyfile, home_dir.stat().st_uid, home_dir.stat().st_gid)
+    subprocess.run(["chroot", str(TARGET), "chpasswd"],
+                   input=f"{args.username}:{args.password}\n", text=True, check=True)
 
     sddm_state_dir = TARGET / "var/lib/sddm"
     sddm_state_dir.mkdir(parents=True, exist_ok=True)
-    (sddm_state_dir / "state.conf").write_text(f"[Users]\nLastUser={args.username}\n", encoding="utf-8")
+    state_file = sddm_state_dir / "state.conf"
+    state_file.write_text(f"[Last]\nUser={args.username}\nSession=plasma.desktop\n")
+    run(["chroot", str(TARGET), "chown", "sddm:sddm", "/var/lib/sddm", "/var/lib/sddm/state.conf"])
+    theme = TARGET / "usr/share/sddm/themes/geminios/theme.conf.user"
+    theme.write_text(f"[General]\ninitialUser={args.username}\n")
 
     chroot_script = f"""set -euo pipefail
 ln -sf /usr/share/zoneinfo/{args.timezone} /etc/localtime
 hwclock --systohc || true
 sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
 sed -i 's/^#ru_RU.UTF-8/ru_RU.UTF-8/' /etc/locale.gen
-locale-gen || true
-echo "LANG=en_US.UTF-8" > /etc/locale.conf
-
-# Ensure system is strictly identified as GeminiOS (clean Arch release files)
-rm -f /etc/arch-release /etc/arch-release.pacnew
-ln -sf /etc/os-release /usr/lib/os-release
-echo "GeminiOS 1.0.1 (Spark) \\r (\\l)" > /etc/issue
-echo "GeminiOS 1.0.1 (Spark)" > /etc/issue.net
-echo "GeminiOS 1.0.1 (Spark)" > /etc/motd
-echo "GeminiOS 1.0.1 (Spark)" > /etc/geminios-release
-cat > /etc/lsb-release <<'LSBEOF'
-DISTRIB_ID=GeminiOS
-DISTRIB_RELEASE=1.0.1
-DISTRIB_CODENAME=spark
-DISTRIB_DESCRIPTION="GeminiOS 1.0.1 (Spark)"
-LSBEOF
-
-# Remove Live ISO autologin so installed system prompts for user password
-rm -f /etc/sddm.conf.d/20-autologin.conf
-
-# Pin Linux kernel 7.3.5 in pacman configuration
-if [ -f /etc/pacman.conf ]; then
-    sed -i 's/^#IgnorePkg =.*/IgnorePkg = linux linux-headers/' /etc/pacman.conf
-    if ! grep -q "^IgnorePkg = linux linux-headers" /etc/pacman.conf; then
-        sed -i '/\\[options\\]/a IgnorePkg = linux linux-headers' /etc/pacman.conf
-    fi
-fi
+sed -i 's/^#uk_UA.UTF-8/uk_UA.UTF-8/' /etc/locale.gen
+locale-gen
+echo "LANG={args.locale}" > /etc/locale.conf
+systemctl enable systemd-timesyncd.service
 
 # Standard disk initramfs with Plymouth OLED boot splash (removes geminios-live hook)
 cat > /etc/mkinitcpio.conf <<'MKCONF'
 MODULES=()
 BINARIES=()
 FILES=()
-HOOKS=(base udev plymouth autodetect modconf kms keyboard keymap consolefont block filesystems fsck)
+HOOKS=(base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck)
 MKCONF
 mkinitcpio -P
 
@@ -301,37 +266,52 @@ chmod +x /etc/grub.d/00_0_geminios_preloads
 {grub_install_cmd}
 grub-mkconfig -o /boot/grub/grub.cfg
 
-{arch_cmd}
-{aur_cmd}
 """
     progress(82, "Building disk initramfs & installing GRUB2 bootloader...")
-    run(["chroot", str(TARGET), "/bin/bash", "-c", chroot_script])
+    run(["arch-chroot", str(TARGET), "/bin/bash", "-c", chroot_script])
 
 
 def cleanup_mounts():
     progress(96, "Unmounting target filesystems...")
-    for mp in ("run", "sys", "proc", "dev/pts", "dev", "boot/efi"):
-        run(["umount", "-lf", str(TARGET / mp)], check=False)
-    run(["umount", "-lf", str(TARGET)], check=False)
+    if TARGET.is_mount():
+        run(["umount", "-R", str(TARGET)])
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="GeminiOS Disk Installation Backend")
     parser.add_argument("--disk", required=True, help="Target block device, e.g. /dev/vda or /dev/nvme0n1")
     parser.add_argument("--fs", choices=["ext4", "btrfs"], default="ext4")
-    parser.add_argument("--swap-gb", type=int, default=4)
+    parser.add_argument("--swap-gb", type=int, choices=(0, 4, 8), default=4)
     parser.add_argument("--username", required=True)
-    parser.add_argument("--password", required=True)
+    parser.add_argument("--disk-seq", required=True)
+    parser.add_argument("--locale", choices=LOCALES.values(), default="en_US.UTF-8")
     parser.add_argument("--hostname", default="geminios")
     parser.add_argument("--timezone", default="Europe/Kyiv")
-    parser.add_argument("--keymap", default="us")
-    parser.add_argument("--api-key", default="")
+    parser.add_argument("--keymap", choices=("us", "ru", "ua"), default="us")
     parser.add_argument("--enable-arch", action="store_true")
     parser.add_argument("--enable-aur", action="store_true")
     args = parser.parse_args()
 
     if os.geteuid() != 0:
         print("ERROR: install_backend.py must run as root.", file=sys.stderr)
+        return 1
+
+    lock = open("/run/geminios-installer.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        secrets = json.loads(sys.stdin.buffer.readline(8192))
+        args.password, args.api_key = secrets["password"], secrets.get("api_key", "")
+        if TARGET.is_mount() or TARGET.is_symlink():
+            raise ValueError("Installation directory already in use")
+        preflight(args)
+        progress(4, "Verifying Live image before writing to disk...")
+        digest = IMAGE.with_suffix(".sha256").read_text().split()[0]
+        with IMAGE.open("rb") as fh:
+            if hashlib.file_digest(fh, "sha256").hexdigest() != digest:
+                raise ValueError("Damaged Live image. Check your installation media.")
+        preflight(args)
+    except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as exc:
+        print(f"Preflight failed: {exc}", file=sys.stderr)
         return 1
 
     uefi = detect_uefi()
@@ -344,8 +324,7 @@ def main() -> int:
     finally:
         cleanup_mounts()
 
-    progress(98, "Присоединяйтесь к комьюнити: чат ОПГ «Радуга» (https://t.me/OPG_R4duga)...")
-    progress(100, "GeminiOS 1.0.1 installation complete! Чат комьюнити ОПГ «Радуга»: https://t.me/OPG_R4duga")
+    progress(100, "GeminiOS 2.0.0 installation complete! Чат комьюнити ОПГ «Радуга»: https://t.me/OPG_R4duga")
     return 0
 
 

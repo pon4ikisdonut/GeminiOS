@@ -6,8 +6,8 @@
 
 ## Компоненты, затронутые PR / Affected Components
 - [ ] Ядро и сборка ISO (`build.sh`, `Dockerfile`, `src/live-initcpio/`)
-- [ ] Системный демон ИИ (`src/geminid/`)
-- [ ] Panic Guard (`src/geminid/panic_guard.py`)
+- [ ] Пользовательская служба ИИ (`src/geminid/`)
+- [ ] Центр GeminiOS (`src/integrations/center/`)
 - [ ] Графический установщик и OOBE (`src/installer/`, `src/integrations/oobe/`)
 - [ ] Темы и оформление (KDE Plasma 6 M3, SDDM, Plymouth, GRUB)
 - [ ] Пакетный менеджер `gem` и манифесты (`src/gem/`, `geminios-repo/`)

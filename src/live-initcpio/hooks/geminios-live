@@ -10,10 +10,22 @@ geminios_live_mount() {
     msg ":: Mounting GeminiOS Live medium (LABEL=${geminios_label})..."
     mkdir -p /run/geminios/medium /run/geminios/sfs /run/geminios/overlay
 
+    # Hybrid media may also expose an HFS+ partition carrying the same label.
+    # Probe the whole disk directly, bypassing blkid's partition-only cache.
+    local candidate label
     local dev=""
     local tries=0
     while [ -z "${dev}" ] && [ "${tries}" -lt 30 ]; do
-        dev="$(blkid -L "${geminios_label}" 2>/dev/null || true)"
+        for candidate in /sys/block/*; do
+            candidate="/dev/${candidate##*/}"
+            case "$candidate" in /dev/fd*|/dev/ram*|/dev/zram*) continue ;; esac
+            [ -b "$candidate" ] || continue
+            label="$(blkid -p -n iso9660 -s LABEL -o value "$candidate" 2>/dev/null)" || continue
+            if [ "$label" = "$geminios_label" ]; then
+                dev="$candidate"
+                break
+            fi
+        done
         if [ -z "${dev}" ]; then
             sleep 0.5
             tries=$((tries + 1))
@@ -26,14 +38,14 @@ geminios_live_mount() {
         return 1
     fi
 
-    mount -o ro "${dev}" /run/geminios/medium
-    mount -t squashfs -o ro,loop /run/geminios/medium/live/filesystem.squashfs /run/geminios/sfs
-    mount -t tmpfs -o size=75% tmpfs /run/geminios/overlay
+    mount -t iso9660 -o ro "${dev}" /run/geminios/medium || return 1
+    mount -t squashfs -o ro,loop /run/geminios/medium/live/filesystem.squashfs /run/geminios/sfs || return 1
+    mount -t tmpfs -o size=75% tmpfs /run/geminios/overlay || return 1
     mkdir -p /run/geminios/overlay/upper /run/geminios/overlay/work
 
     mount -t overlay overlay \
         -o lowerdir=/run/geminios/sfs,upperdir=/run/geminios/overlay/upper,workdir=/run/geminios/overlay/work \
-        "$1"
+        "$1" || return 1
 
     mount --make-rprivate "$1" || true
 }

@@ -6,10 +6,7 @@ alias agent='gemini --agent'
 command_not_found_handle() {
     local cmd="$1"
     echo "bash: ${cmd}: command not found" >&2
-    if command -v gemini >/dev/null 2>&1; then
-        echo "[GeminiOS] Checking suggestion for '${cmd}'..." >&2
-        gemini "Command '${cmd}' was not found on GeminiOS (package manager: gem, optional arch/aur bridge). Give a 1-2 line fix or install command." 2>/dev/null
-    fi
+    echo "Try: gem search ${cmd}" >&2
     return 127
 }
 

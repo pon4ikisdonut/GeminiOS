@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GeminiOS 1.0 Graphical OS Installer (`gemini_installer.py`)
+GeminiOS 2.0.0 Graphical OS Installer (`gemini_installer.py`)
 Material Design 3 Dark PyQt6 wizard for installing GeminiOS to disk.
 """
 
@@ -170,28 +170,8 @@ def create_opg_raduga_banner(parent=None) -> QFrame:
     return card
 
 
-def list_target_disks():
-    try:
-        proc = subprocess.run(
-            ["lsblk", "-J", "-d", "-o", "NAME,SIZE,MODEL,TYPE"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        data = json.loads(proc.stdout)
-        disks = []
-        for dev in data.get("blockdevices", []):
-            if dev.get("type") != "disk":
-                continue
-            name = dev.get("name", "")
-            if name.startswith(("loop", "zram", "sr")):
-                continue
-            model = (dev.get("model") or "Disk").strip()
-            size = dev.get("size", "?")
-            disks.append((f"/dev/{name}", f"/dev/{name} — {size} ({model})"))
-        return disks
-    except Exception:
-        return []
+sys.path.insert(0, str(Path(BACKEND_PATH).parent))
+from install_checks import GIB, LOCALES, disks, rejection, validate_user
 
 
 class InstallWorker(QThread):
@@ -199,19 +179,24 @@ class InstallWorker(QThread):
     log_sig = pyqtSignal(str)
     done_sig = pyqtSignal(bool, str)
 
-    def __init__(self, cmd):
+    def __init__(self, cmd, secrets):
         super().__init__()
         self.cmd = cmd
+        self.secrets = secrets
 
     def run(self):
         try:
             proc = subprocess.Popen(
                 self.cmd,
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
                 bufsize=1,
             )
+            proc.stdin.write(json.dumps(self.secrets) + "\n")
+            proc.stdin.close()
+            self.secrets.clear()
             assert proc.stdout is not None
             for line in proc.stdout:
                 s = line.rstrip()
@@ -223,7 +208,7 @@ class InstallWorker(QThread):
                     self.log_sig.emit(s)
             rc = proc.wait()
             if rc == 0:
-                self.done_sig.emit(True, "GeminiOS 1.0.1 has been installed successfully!")
+                self.done_sig.emit(True, "GeminiOS 2.0.0 has been installed successfully!")
             else:
                 self.done_sig.emit(False, f"Installer exited with code {rc}. Check log above.")
         except Exception as exc:
@@ -233,11 +218,9 @@ class InstallWorker(QThread):
 class GeminiInstaller(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Install GeminiOS 1.0.1")
+        self.setWindowTitle("Install GeminiOS 2.0.0")
         self.resize(720, 560)
         self.setStyleSheet(INSTALLER_QSS)
-        self.disks = list_target_disks()
-
         root = QVBoxLayout(self)
         root.setContentsMargins(32, 26, 32, 24)
         self.stack = QStackedWidget()
@@ -246,7 +229,7 @@ class GeminiInstaller(QWidget):
         # Page 0: Disk & Filesystem
         p0 = QWidget()
         l0 = QVBoxLayout(p0)
-        t0 = QLabel("✦ Install GeminiOS 1.0.1 to Disk")
+        t0 = QLabel("✦ Install GeminiOS 2.0.0 to Disk")
         t0.setObjectName("Title")
         a0 = QLabel("GeminiOS, powered by Linux — With Love, With Gemini")
         a0.setObjectName("Accent")
@@ -256,11 +239,12 @@ class GeminiInstaller(QWidget):
 
         form0 = QFormLayout()
         self.disk_combo = QComboBox()
-        if self.disks:
-            for dev, label in self.disks:
-                self.disk_combo.addItem(label, dev)
-        else:
-            self.disk_combo.addItem("No target disk detected (attach a virtual/physical drive)", "")
+        self.refresh = QPushButton("Refresh disks")
+        self.refresh.setObjectName("Secondary")
+        self.refresh.clicked.connect(self.refresh_disks)
+        self.disk_hint = QLabel()
+        self.disk_hint.setWordWrap(True)
+        self.disk_hint.setObjectName("Warn")
 
         self.fs_combo = QComboBox()
         self.fs_combo.addItems(["ext4", "btrfs"])
@@ -272,10 +256,14 @@ class GeminiInstaller(QWidget):
 
         mode_str = "UEFI (GPT + EFI System Partition)" if Path("/sys/firmware/efi").exists() else "Legacy BIOS (GPT + bios_grub)"
         form0.addRow("Target Disk:", self.disk_combo)
+        form0.addRow("", self.refresh)
         form0.addRow("Filesystem:", self.fs_combo)
         form0.addRow("Swap:", self.swap_combo)
         form0.addRow("Boot Mode:", QLabel(mode_str))
         l0.addLayout(form0)
+        l0.addWidget(self.disk_hint)
+        self.swap_combo.currentIndexChanged.connect(self.refresh_disks)
+        self.refresh_disks()
         l0.addSpacing(12)
         l0.addWidget(create_opg_raduga_banner(p0))
         l0.addStretch()
@@ -289,16 +277,19 @@ class GeminiInstaller(QWidget):
         l1.addWidget(t1)
         l1.addSpacing(12)
         form1 = QFormLayout()
-        self.user_edit = QLineEdit("pon4ik")
+        self.user_edit = QLineEdit()
         self.pass_edit = QLineEdit()
         self.pass_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pass_edit.setPlaceholderText("Enter password")
+        self.pass_edit.setPlaceholderText("At least 8 characters")
         self.pass2_edit = QLineEdit()
         self.pass2_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.pass2_edit.setPlaceholderText("Confirm password")
         self.host_edit = QLineEdit("geminios")
         self.tz_combo = QComboBox()
         self.tz_combo.addItems(["Europe/Kyiv", "UTC", "Europe/Warsaw", "Europe/Berlin", "America/New_York"])
+        self.locale_combo = QComboBox()
+        self.locale_combo.addItems(LOCALES.keys())
+        form1.addRow("System language:", self.locale_combo)
         self.keymap_combo = QComboBox()
         self.keymap_combo.addItems(["us", "ru", "ua"])
         form1.addRow("Username:", self.user_edit)
@@ -324,7 +315,7 @@ class GeminiInstaller(QWidget):
         self.arch_cb = QCheckBox("Enable Arch Linux Official Repository Bridge (`gem repo enable arch`)")
         self.arch_cb.setChecked(True)
         self.aur_cb = QCheckBox("Enable AUR Bridge (`yay` + `makepkg`)")
-        self.aur_cb.setChecked(True)
+        self.aur_cb.setChecked(False)
         l2.addWidget(self.api_edit)
         l2.addSpacing(12)
         l2.addWidget(self.arch_cb)
@@ -332,17 +323,20 @@ class GeminiInstaller(QWidget):
         l2.addSpacing(16)
         self.summary_lbl = QLabel("")
         self.summary_lbl.setWordWrap(True)
+        self.summary_lbl.setTextFormat(Qt.TextFormat.PlainText)
         self.warn_lbl = QLabel("WARNING: All existing data on the selected disk will be erased!")
         self.warn_lbl.setObjectName("Warn")
         l2.addWidget(self.summary_lbl)
         l2.addWidget(self.warn_lbl)
+        self.confirm = QLineEdit()
+        l2.addWidget(self.confirm)
         l2.addStretch()
         self.stack.addWidget(p2)
 
         # Page 3: Progress & Log
         p3 = QWidget()
         l3 = QVBoxLayout(p3)
-        t3 = QLabel("✦ Installing GeminiOS 1.0.1...")
+        t3 = QLabel("✦ Installing GeminiOS 2.0.0...")
         t3.setObjectName("Title")
         self.status_lbl = QLabel("Starting installation...")
         self.pbar = QProgressBar()
@@ -382,12 +376,40 @@ class GeminiInstaller(QWidget):
         root.addLayout(nav)
         self._refresh_nav()
 
+    def closeEvent(self, event):
+        if hasattr(self, "worker") and self.worker.isRunning():
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
+    def refresh_disks(self):
+        self.disk_combo.clear()
+        self.disk_combo.addItem("Select an unused disk…", None)
+        self.identities = {}
+        excluded = []
+        try:
+            for dev in disks():
+                if dev["type"] != "disk":
+                    continue
+                path = dev["path"]
+                reason = rejection(dev, self.swap_combo.currentData())
+                if reason:
+                    excluded.append(f"{path} — {reason}")
+                    continue
+                self.identities[path] = str(dev["diskseq"])
+                self.disk_combo.addItem(f"{path} · {dev['size']/GIB:.1f} GiB · {dev.get('model') or 'Disk'}", path)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            excluded.append(str(exc))
+        self.disk_hint.setText("\n".join(excluded[:3]))
+
     def _refresh_nav(self):
         idx = self.stack.currentIndex()
         self.back_btn.setVisible(idx in (1, 2))
         if idx == 2:
+            self.confirm.clear()
+            self.confirm.setPlaceholderText(f"Type {self.disk_combo.currentData()} to confirm erasure")
             self.summary_lbl.setText(
-                f"Target: {self.disk_combo.currentData()} ({self.fs_combo.currentText()})\n"
+                f"Target: {self.disk_combo.currentText()} · {self.fs_combo.currentText()} · swap {self.swap_combo.currentData()} GiB\n"
                 f"User: {self.user_edit.text().strip()} @ {self.host_edit.text().strip()} ({self.tz_combo.currentText()})"
             )
             self.next_btn.setText("Erase Disk & Install")
@@ -419,14 +441,23 @@ class GeminiInstaller(QWidget):
             if not self.pass_edit.text() or self.pass_edit.text() != self.pass2_edit.text():
                 QMessageBox.warning(self, "Password Mismatch", "Passwords must not be empty and must match.")
                 return
+            try:
+                validate_user(self.user_edit.text().strip(), self.host_edit.text().strip(),
+                              self.pass_edit.text(), self.tz_combo.currentText(), "")
+            except ValueError as exc:
+                QMessageBox.warning(self, "Account", str(exc))
+                return
             self.stack.setCurrentIndex(2)
             self._refresh_nav()
         elif idx == 2:
+            if self.confirm.text() != self.disk_combo.currentData():
+                QMessageBox.warning(self, "Confirm disk", self.confirm.placeholderText())
+                return
             ans = QMessageBox.question(
                 self,
                 "Confirm Disk Erase",
-                f"Erase ALL data on {self.disk_combo.currentData()} and install GeminiOS 1.0.1?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                f"Erase ALL data on {self.disk_combo.currentData()} and install GeminiOS 2.0.0?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No,
             )
             if ans != QMessageBox.StandardButton.Yes:
                 return
@@ -455,13 +486,15 @@ class GeminiInstaller(QWidget):
                 "--fs", self.fs_combo.currentText(),
                 "--swap-gb", str(self.swap_combo.currentData()),
                 "--username", self.user_edit.text().strip(),
-                "--password", self.pass_edit.text(),
+                "--disk-seq", self.identities[target_disk],
+                "--locale", LOCALES[self.locale_combo.currentText()],
                 "--hostname", self.host_edit.text().strip() or "geminios",
                 "--timezone", self.tz_combo.currentText(),
                 "--keymap", self.keymap_combo.currentText(),
             ]
-            if self.api_edit.text().strip():
-                base_cmd.extend(["--api-key", self.api_edit.text().strip()])
+            secrets = {"password": self.pass_edit.text(), "api_key": self.api_edit.text().strip()}
+            for field in (self.pass_edit, self.pass2_edit, self.api_edit):
+                field.clear()
             if self.arch_cb.isChecked():
                 base_cmd.append("--enable-arch")
             if self.aur_cb.isChecked():
@@ -471,13 +504,13 @@ class GeminiInstaller(QWidget):
             if hasattr(os, "geteuid") and os.geteuid() == 0:
                 cmd = base_cmd
             elif shutil.which("sudo") and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0:
-                cmd = ["sudo", "-E"] + base_cmd
+                cmd = ["sudo", "-n"] + base_cmd
             elif shutil.which("pkexec"):
                 cmd = ["pkexec"] + base_cmd
             else:
-                cmd = ["sudo", "-E"] + base_cmd
+                cmd = ["sudo", "-n"] + base_cmd
 
-            self.worker = InstallWorker(cmd)
+            self.worker = InstallWorker(cmd, secrets)
             self.worker.progress_sig.connect(self._on_progress)
             self.worker.log_sig.connect(self.log_box.append)
             self.worker.done_sig.connect(self._on_done)
@@ -491,7 +524,7 @@ class GeminiInstaller(QWidget):
 
     def _on_done(self, ok: bool, msg: str):
         if ok:
-            self.status_lbl.setText("✦ GeminiOS 1.0.1 успешно установлен на диск!")
+            self.status_lbl.setText("✦ GeminiOS 2.0.0 успешно установлен на диск!")
             self.pbar.setValue(100)
             self.telegram_btn.setText("Сообщество (t.me/OPG_R4duga)")
             self.telegram_btn.setVisible(True)
@@ -503,6 +536,7 @@ class GeminiInstaller(QWidget):
 
 def main() -> int:
     app = QApplication(sys.argv)
+    app.setDesktopFileName("geminios-installer")
     win = GeminiInstaller()
     win.show()
     return app.exec()

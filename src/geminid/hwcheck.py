@@ -115,16 +115,11 @@ def install_ollama_and_pull_gemma(model: Optional[str] = None) -> Dict:
         return {"ok": False, "error": report["note"], "report": report}
 
     target_model = model if (model and model != "auto") else report["recommended_model"]
+    if target_model not in ("gemma3:1b", "gemma3:4b", "gemma3:12b"):
+        return {"ok": False, "error": "Unsupported Gemma model"}
     if not shutil.which("ollama"):
-        print("[geminid:hwcheck] Installing Ollama runtime for local Gemma fallback...")
-        rc = subprocess.run(
-            ["/bin/bash", "-c", "curl -fsSL https://ollama.com/install.sh | sh"],
-            check=False,
-        ).returncode
-        if rc != 0:
-            return {"ok": False, "error": "Failed to install Ollama.", "report": report}
+        return {"ok": False, "error": "Install Ollama first: sudo pacman -Syu ollama && sudo systemctl enable --now ollama"}
 
-    subprocess.run(["systemctl", "enable", "--now", "ollama.service"], check=False)
     print(f"[geminid:hwcheck] Pulling local fallback model `{target_model}`...")
     rc = subprocess.run(["ollama", "pull", target_model], check=False).returncode
     if rc != 0:

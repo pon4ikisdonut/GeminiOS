@@ -1,44 +1,20 @@
 #!/usr/bin/env python3
 """
 GeminiOS CLI Assistant (`gemini` / `ask`)
-Supports direct Q&A, stdin piping, Agent Mode with interactive confirmation,
+Supports direct Q&A, stdin piping, Agent Mode for manual review,
 cloud/local backend selection, API key configuration, and Gemma setup.
 """
 
 import argparse
 import json
-import os
+import getpass
 import re
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-GEMINID_URL = os.environ.get("GEMINID_URL", "http://127.0.0.1:11435")
-
-
-def api_request(path: str, payload: dict = None) -> dict:
-    url = f"{GEMINID_URL}{path}"
-    if payload is not None:
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-    else:
-        req = urllib.request.Request(url, method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raw = exc.read().decode("utf-8", errors="ignore")
-        try:
-            return json.loads(raw)
-        except Exception:
-            return {"ok": False, "response": f"HTTP {exc.code}: {raw}"}
-    except Exception as exc:
-        return {"ok": False, "response": f"Cannot connect to geminid at {GEMINID_URL}: {exc}"}
+sys.path.insert(0, "/usr/lib/geminid" if Path("/usr/lib/geminid/gemini_client.py").exists()
+                else str(Path(__file__).resolve().parents[2] / "geminid"))
+from gemini_client import request as api_request
 
 
 def format_terminal_output(text: str) -> str:
@@ -123,26 +99,14 @@ def run_agent(goal: str, prefer: str) -> int:
         print(f"  [{idx}/{len(steps)}] ({risk}) $ {cmd}")
         if reason:
             print(f"        Reason: {reason}")
-        if risk == "DESTRUCTIVE":
-            print("        Blocked by safety policy (destructive command).")
-            continue
-        ans = input("        Execute this command? [y/N]: ").strip().lower()
-        if ans in ("y", "yes", "д", "да"):
-            exec_res = api_request("/v1/agent/execute", {"cmd": cmd, "confirmed": True})
-            if exec_res.get("stdout"):
-                print(exec_res["stdout"].rstrip())
-            if exec_res.get("stderr"):
-                print(exec_res["stderr"].rstrip(), file=sys.stderr)
-            print(f"        -> Exit code: {exec_res.get('returncode')}")
-        else:
-            print("        -> Skipped.")
+    print("Review the plan before running any commands yourself.")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="gemini", description="GeminiOS Native AI CLI")
     parser.add_argument("prompt", nargs="*", help="Question, task, or subcommand (`status`, `set-key`, `enable-gemma`)")
-    parser.add_argument("-a", "--agent", action="store_true", help="Run in System Agent Mode with step confirmation")
+    parser.add_argument("-a", "--agent", action="store_true", help="Run in System Agent Mode for manual review")
     parser.add_argument("--local", action="store_true", help="Force local Gemma fallback backend")
     parser.add_argument("--cloud", action="store_true", help="Force Google Gemini Cloud API")
     parser.add_argument("--pro", action="store_true", help="Use Gemini Pro model")
@@ -150,11 +114,14 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.prompt and args.prompt[0] == "status":
-        print(json.dumps(api_request("/v1/status"), indent=2))
-        return 0
+        status = api_request("/v1/status")
+        print(json.dumps(status, indent=2))
+        return int(status.get("ok") is False)
 
     if args.prompt and args.prompt[0] == "set-key":
-        key = args.prompt[1] if len(args.prompt) > 1 else input("Enter Google Gemini API Key: ").strip()
+        if len(args.prompt) > 1:
+            parser.error("Run gemini set-key without arguments to keep secrets out of process listings")
+        key = getpass.getpass("Enter Google Gemini API Key: ").strip()
         res = api_request("/v1/config", {"api_key": key})
         print("API key updated." if res.get("ok") else f"Failed: {res}")
         return 0 if res.get("ok") else 1
@@ -167,7 +134,7 @@ def main() -> int:
             return 1
         ans = input(f"Download and enable `{hw.get('recommended_model')}` via Ollama? [y/N]: ").strip().lower()
         if ans in ("y", "yes", "д", "да"):
-            res = api_request("/v1/gemma/install", {"model": "auto"})
+            res = api_request("/v1/gemma/install", {"model": "auto"}, timeout=1800)
             print(json.dumps(res, indent=2))
             return 0 if res.get("ok") else 1
         return 0
@@ -181,7 +148,8 @@ def main() -> int:
             prompt_text = f"{prompt_text}\n\n--- STDIN ---\n{piped[:16000]}"
 
     if args.file and args.file.exists():
-        content = args.file.read_text(encoding="utf-8", errors="ignore")[:16000]
+        with args.file.open(encoding="utf-8", errors="replace") as fh:
+            content = fh.read(16000)
         prompt_text = f"{prompt_text}\n\n--- FILE: {args.file.name} ---\n{content}"
 
     if not prompt_text:

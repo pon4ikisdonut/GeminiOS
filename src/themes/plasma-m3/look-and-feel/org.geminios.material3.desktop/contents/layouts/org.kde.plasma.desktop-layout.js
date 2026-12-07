@@ -17,7 +17,7 @@ taskManager.writeConfig("launchers", [
     "applications:geminios-overlay.desktop",
     "applications:org.kde.dolphin.desktop",
     "applications:org.kde.konsole.desktop",
-    "applications:geminios-installer.desktop",
+    "applications:gemini-center.desktop",
     "applications:systemsettings.desktop"
 ]);
 

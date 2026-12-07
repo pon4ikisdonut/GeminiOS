@@ -1,4 +1,5 @@
 import QtQuick
+import org.kde.plasma.plasma5support as Plasma5Support
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.components as PlasmaComponents
@@ -9,46 +10,26 @@ PlasmoidItem {
     property color dotColor: "#A8C7FA"
     property string cloudModel: "gemini-3.5-flash-lite"
 
-    function pollStatus() {
-        var xhr = new XMLHttpRequest();
-        xhr.open("GET", "http://127.0.0.1:11435/v1/status", true);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
-                if (xhr.status === 200) {
-                    try {
-                        var data = JSON.parse(xhr.responseText);
-                        if (data.cloud_model) {
-                            cloudModel = data.cloud_model;
-                        }
-                        if (data.cloud_configured) {
-                            aiMode = "Gemini Cloud";
-                            dotColor = "#A8C7FA";
-                        } else if (data.fallback_enabled) {
-                            aiMode = "Gemma Local";
-                            dotColor = "#81C995";
-                        } else {
-                            aiMode = "Setup AI";
-                            dotColor = "#FBBC05";
-                        }
-                    } catch (e) {
-                        aiMode = "Gemini Cloud";
-                        dotColor = "#A8C7FA";
-                    }
-                } else {
-                    aiMode = "AI Offline";
-                    dotColor = "#FFB4AB";
-                }
-            }
-        };
-        xhr.send();
-    }
-
-    Timer {
+    Plasma5Support.DataSource {
+        id: status
+        engine: "executable"
+        connectedSources: ["gemini status"]
         interval: 15000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: root.pollStatus()
+        onNewData: function(source, data) {
+            try {
+                const result = JSON.parse(data.stdout)
+                if (result.ok === false) throw Error()
+                const cloud = result.cloud_configured
+                const local = result.fallback_enabled
+                root.aiMode = cloud ? "Gemini Cloud" : local ? "Gemma Local" : "Setup AI"
+                root.dotColor = cloud ? "#A8C7FA" : local ? "#81C995" : "#FBBC05"
+                root.cloudModel = cloud ? result.cloud_model : local ? result.fallback_model : "Super+G"
+            } catch (e) {
+                root.aiMode = "AI Offline"
+                root.dotColor = "#FFB4AB"
+                root.cloudModel = "geminid"
+            }
+        }
     }
 
     // ChromeOS Material Design 3 Pill Representation
@@ -197,7 +178,7 @@ PlasmoidItem {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.pollStatus()
+                        onClicked: { status.disconnectSource("gemini status"); status.connectSource("gemini status") }
                     }
                 }
             }
