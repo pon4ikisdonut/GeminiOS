@@ -7,5 +7,5 @@ description = "Material Design 3 Dark floating Spotlight/AI Agent overlay (Super
 depends = ["geminid", "geminios-plasma-m3"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/gemini-overlay-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/gemini-overlay-2.0.0.tar.gz"
 sha256 = "e3518bc7dc4117fcaace1358b0377128a146132e9c71e92a1bbf270a363497fe"

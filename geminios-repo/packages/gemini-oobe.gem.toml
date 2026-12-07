@@ -7,5 +7,5 @@ description = "GeminiOS Center and optional first-boot AI setup"
 depends = ["geminid"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/gemini-oobe-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/gemini-oobe-2.0.0.tar.gz"
 sha256 = "761e0efbc1e0a34bf45c81fda6910fded800df5c7efee7195ee8f5d598093def"

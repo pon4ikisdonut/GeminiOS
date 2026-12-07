@@ -7,5 +7,5 @@ description = "KDE Plasma 6 Google Material Design 3 Dark theme, wallpaper, GTK3
 depends = ["geminios-core"]
 
 [source]
-url = "https://github.com/pon4ikisdonut/geminios-repo/releases/download/v2.0.0/geminios-plasma-m3-2.0.0.tar.gz"
+url = "https://github.com/pon4ikisdonut/GeminiOS/releases/download/v2.0.0/geminios-plasma-m3-2.0.0.tar.gz"
 sha256 = "b15a9f3d72c929d065b3b9a17b935ccdca1907b8f79303404ca48a4fe156d4d4"

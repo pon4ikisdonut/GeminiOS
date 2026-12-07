@@ -27,6 +27,16 @@
 
 ## Установка
 
+**[Скачать GeminiOS 2.0.0 Aurora для x86_64](https://github.com/pon4ikisdonut/GeminiOS/releases/tag/v2.0.0)**
+
+На GitHub образ разделён на два файла. Скачайте обе части `.iso.001` и `.iso.002` и файл `.iso.sha256` в одну папку. В Linux объедините части командой ниже. Для Windows в описании релиза есть команда для `cmd.exe`.
+
+```bash
+cat GeminiOS-2.0.0-x86_64.iso.001 GeminiOS-2.0.0-x86_64.iso.002 > GeminiOS-2.0.0-x86_64.iso
+```
+
+Если вы собрали ISO самостоятельно, сразу переходите к проверке контрольной суммы.
+
 1. Для ПК x86_64 подготовьте флешку от 4 ГиБ. Проверьте образ командой из каталога с ISO и файлом контрольной суммы.
    ```bash
    sha256sum -c GeminiOS-2.0.0-x86_64.iso.sha256
@@ -130,7 +140,6 @@ bash build.sh --qemu
 
 ## 💬 Контакты и сообщество
 
-- **Telegram-чат:** [ОПГ «Радуга»](https://t.me/OPG_R4duga)
 - **GitHub репозиторий пакетов:** [pon4ikisdonut/geminios-repo](https://github.com/pon4ikisdonut/geminios-repo)
 - **Мейнтейнер:** [@pon4ikisdonut](https://github.com/pon4ikisdonut)
 - **Лицензия:** GPLv3 / MIT
