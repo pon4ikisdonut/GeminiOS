@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Статистика · GeminiOS</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<header>
+  <strong><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 0Q21 19 40 20Q21 21 20 40Q19 21 0 20Q19 19 20 0" fill="currentColor"/></svg>GeminiOS</strong>
+  <span>Статистика</span><button id="logout" hidden>Выйти</button>
+</header>
+<main>
+  <section id="gate">
+    <div class="orbit" aria-hidden="true"><i></i><b>✦</b></div>
+    <small>GEMINIOS &nbsp; / &nbsp; FIREBASE</small>
+    <h1>Статистика системы</h1>
+    <p>Войдите с Google-аккаунтом владельца проекта, чтобы увидеть сводку добровольных отчётов GeminiOS.</p>
+    <button id="login" class="primary" disabled>Войти через Google</button>
+  </section>
+  <p id="status" role="status">Подключение к Firebase…</p>
+  <section hidden id="panel">
+    <div class="controls">
+      <h1>Обзор системы</h1>
+      <select id="days" aria-label="Период обновления отчётов">
+        <option value="0">За всё время</option><option value="7">За 7 дней</option>
+        <option value="30">За 30 дней</option><option value="90">За 90 дней</option>
+      </select>
+      <button id="reload">Обновить</button>
+      <button id="export">Скачать JSON</button>
+    </div>
+    <p id="stamp"></p>
+    <p id="empty" hidden></p>
+    <div id="totals"></div>
+    <div id="groups"></div>
+    <footer>
+      <p>У каждого анонимного ID сохраняется последний отчёт. Период учитывает дату его обновления. После повторного согласия возможны повторы. Страну выбирает участник.</p>
+      <p>Проценты рассчитаны среди тех, кто поделился полем. В одном отчёте могут быть сбои нескольких служб.</p>
+      <a href="https://console.firebase.google.com/project/geminios-2fe8d/firestore" rel="noreferrer">Firestore ↗</a>
+      <a href="https://analytics.google.com/analytics/web/#/p567849282/reports/intelligenthome" rel="noreferrer">Google Analytics ↗</a>
+    </footer>
+  </section>
+</main>
+</body></html>

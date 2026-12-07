@@ -53,3 +53,4 @@ firebase/node_modules/
 firebase/.firebase/
 firebase/*-debug.log
 firebase/firebase-debug.log
+firebase/public/

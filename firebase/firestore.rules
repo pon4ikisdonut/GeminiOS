@@ -6,6 +6,15 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid == uid &&
                request.auth.token.firebase.sign_in_provider == 'anonymous';
       }
+      // Only the verified project owner can run a bounded dashboard query.
+      // The allowlist is provisioned via IAM and cannot be read or set by clients.
+      function dashboardOwner() {
+        return request.auth != null &&
+               request.auth.token.firebase.sign_in_provider == 'google.com' &&
+               request.auth.token.email_verified == true &&
+               hashing.sha256(request.auth.token.email.lower().toUtf8()).toHexString().lower() ==
+               get(/databases/$(database)/documents/dashboard_access/owner).data.emailHash;
+      }
       function valid(d) {
         return d.keys().size() > 0 &&
           d.keys().hasOnly(['profile','installation','country','cpu','ram','gpu','errors']) &&
@@ -17,6 +26,7 @@ service cloud.firestore {
           d.get('errors', []) is list && d.get('errors', []).size() <= 6 &&
           d.get('errors', []).hasOnly(['network','login','firewall','bluetooth','keyring','assistant']);
       }
+      allow list: if dashboardOwner() && request.query.limit <= 500;
       allow create, update: if owner() && valid(request.resource.data);
       allow delete: if owner();
     }
